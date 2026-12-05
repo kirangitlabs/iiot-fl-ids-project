@@ -47,12 +47,19 @@ from src.explainability.shap_utils import (
     get_top_feature_contributions,
 )
 from src.inference.predict import (
-    FEDERATED_GLOBAL_MODEL_FILENAME,
     InvalidInputError,
     get_expected_input_columns,
     load_inference_artifacts,
+    load_inference_model,
     predict_dataframe,
+    resolve_federated_model_path,
 )
+from src.utils.model_io import CheckpointLoadError
+
+
+#: Hard ceiling on an uploaded CSV, so a pathological file cannot exhaust the
+#: dashboard process's memory before validation runs.
+MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 
 # ---------------------------------------------------------------------------
@@ -70,21 +77,17 @@ def _load_config() -> dict:
 
 @st.cache_resource
 def _load_model(model_path: str):
-    """Load a trained Keras model from a persisted H5 file.
+    """Load a trained Keras model through the shared checkpoint loader.
 
     The dashboard is read-only, so the model is loaded without compilation.
-    This avoids optimizer/loss deserialization issues and is sufficient for
-    prediction and SHAP explanation.
+    The shared loader handles checkpoints written by a newer Keras than the
+    pinned environment and refuses to return a partially restored model, which
+    keeps every tab on the same verified weights.
+
+    A missing checkpoint is reported by ``load_inference_model`` itself, with
+    the "run the experiment first" message this cache would otherwise hide.
     """
-    if not os.path.exists(model_path):
-        raise FileNotFoundError(model_path)
-
-    import tensorflow as tf
-
-    return tf.keras.models.load_model(
-        model_path,
-        compile=False,
-    )
+    return load_inference_model(_load_config(), model_path)
 
 
 @st.cache_resource
@@ -233,17 +236,85 @@ def _scaler_is_available(artifacts_dir: str) -> bool:
     return os.path.exists(os.path.join(artifacts_dir, "scaler.pkl"))
 
 
-@st.cache_data
-def _load_dataset_preview(processed_path: str, num_rows: int = 20) -> tuple:
-    """Load a bounded preview of the processed dataset plus its shape.
+def _processed_frame_signature(processed_path: str) -> int:
+    """Return a cache-invalidation key for a processed dataset file.
 
     Purpose:
-        The processed dataset is ~1.9M rows; the preview shows a handful. The
-        row count is taken from the Parquet metadata where possible, so the
-        full frame is never materialised just to display its shape.
+        The frame cache must notice when ``run_preprocessing.py`` rewrites the
+        file. The path alone does not change, so the file's modification time
+        in nanoseconds is used as the key component alongside it.
 
     Args:
         processed_path: Path to the processed dataset file.
+
+    Returns:
+        int: ``os.stat(...).st_mtime_ns``, or ``0`` when the file is missing
+            (the loader raises the actionable error itself).
+    """
+    try:
+        return os.stat(processed_path).st_mtime_ns
+    except OSError:
+        return 0
+
+
+@st.cache_resource
+def _load_processed_frame(processed_path: str, signature: int) -> pd.DataFrame:
+    """Read the processed dataset once and share it process-wide.
+
+    Purpose:
+        The processed frame is ~1.9M rows x 89 columns (~810 MB). Every
+        consumer here — the dataset preview and the single-row selection used
+        by the Explorer and Explainability tabs — reads from this one cached
+        frame, so changing the selected row position no longer re-reads and
+        re-allocates the whole Parquet file.
+
+        ``st.cache_resource`` is shared across sessions and lives for the
+        server's lifetime, so the process holds the frame until it exits.
+        ``signature`` is part of the cache key: re-running preprocessing
+        changes the file's mtime and therefore forces a fresh read.
+
+        The returned frame is treated as strictly read-only by every caller;
+        no tab mutates it.
+
+    Args:
+        processed_path: Path to the processed dataset file.
+        signature: Modification time from :func:`_processed_frame_signature`.
+            Used only as part of the cache key.
+
+    Returns:
+        pandas.DataFrame: The full processed dataset.
+
+    Raises:
+        FileNotFoundError: If the processed dataset does not exist.
+    """
+    if not os.path.exists(processed_path):
+        raise FileNotFoundError(
+            f"Processed dataset not found at: '{processed_path}'. "
+            f"Run experiments/run_preprocessing.py first."
+        )
+
+    # read_processed owns format dispatch (Parquet or CSV) for the whole
+    # project — the dashboard never opens data/processed/ directly.
+    return read_processed(processed_path)
+
+
+@st.cache_data
+def _load_dataset_preview(
+    processed_path: str,
+    signature: int,
+    num_rows: int = 20,
+) -> tuple:
+    """Load a bounded preview of the processed dataset plus its shape.
+
+    Purpose:
+        The preview shows a handful of rows; the frame itself comes from the
+        process-wide :func:`_load_processed_frame`, so displaying the shape
+        does not cost an extra full read.
+
+    Args:
+        processed_path: Path to the processed dataset file.
+        signature: Modification time from :func:`_processed_frame_signature`,
+            so a rewritten dataset invalidates this cache too.
         num_rows: Number of leading rows to display.
 
     Returns:
@@ -252,41 +323,44 @@ def _load_dataset_preview(processed_path: str, num_rows: int = 20) -> tuple:
     Raises:
         FileNotFoundError: If the processed dataset does not exist.
     """
-    if not os.path.exists(processed_path):
-        raise FileNotFoundError(processed_path)
-
-    # read_processed owns format dispatch (Parquet or CSV) for the whole
-    # project — the dashboard never opens data/processed/ directly.
-    df = read_processed(processed_path)
+    df = _load_processed_frame(processed_path, signature)
     preview = df.head(num_rows).copy()
     num_total_rows, num_total_columns = df.shape
-    del df
 
     return preview, int(num_total_rows), int(num_total_columns)
 
 
-@st.cache_data
-def _load_single_sample(
+def _prepare_test_row(
     processed_path: str,
     artifacts_dir: str,
     row_position: int,
+    signature: int = None,
 ) -> tuple:
     """Prepare one processed test row exactly as the inference path does.
 
     Purpose:
-        Tab 2's sample selector. The row is taken from the held-out test split
-        (``test_indices.pkl``) and converted by ``prepare_model_ready_data`` —
-        the project's single tensor-preparation function (SDS §14.2) — so the
-        dashboard's input is byte-identical to what evaluation feeds the model.
+        The single row-access convention used by both the Dataset & Model
+        Explorer and the Explainability tab. ``row_position`` is a **position
+        within the held-out test split**, not a raw DataFrame index: it is
+        translated through ``test_indices.pkl`` before the row is read. This
+        is what guarantees that position 1000 explains the test split's 1000th
+        row rather than a truncated slice's last row.
+
+        The row is converted by ``prepare_model_ready_data`` — the project's
+        single tensor-preparation function (SDS §14.2) — so the dashboard's
+        input is byte-identical to what evaluation feeds the model.
 
     Args:
         processed_path: Path to the processed dataset file.
         artifacts_dir: ``config["paths"]["artifacts_dir"]``.
         row_position: Position within the test split, not a raw DataFrame index.
+        signature: Optional precomputed modification-time key. When omitted,
+            the file is stat'ed here.
 
     Returns:
         tuple: ``(X_sample, true_class_name, raw_row)`` where ``X_sample`` has
-            shape ``(1, num_features, 1)``.
+            shape ``(1, num_features, 1)`` and ``raw_row`` is indexed by the
+            processed DataFrame's own index for the selected row.
 
     Raises:
         FileNotFoundError: If the processed dataset or any artifact is missing.
@@ -297,14 +371,28 @@ def _load_single_sample(
     )
 
     test_indices = np.asarray(test_indices)
+    row_position = int(row_position)
     if row_position < 0 or row_position >= len(test_indices):
-        raise IndexError(row_position)
+        raise IndexError(
+            f"Test row position {row_position} is outside the test split "
+            f"(0..{len(test_indices) - 1})."
+        )
 
     if not os.path.exists(processed_path):
         raise FileNotFoundError(processed_path)
 
     selected_index = np.asarray([test_indices[row_position]])
-    df = read_processed(processed_path)
+    # Shared, process-wide frame: selecting a different position never
+    # re-reads the 1.9M-row Parquet file, and a rewritten dataset invalidates
+    # the cache through its modification-time signature.
+    df = _load_processed_frame(
+        processed_path,
+        (
+            _processed_frame_signature(processed_path)
+            if signature is None
+            else signature
+        ),
+    )
     raw_row = df.loc[selected_index, feature_columns + ["label"]].copy()
 
     # Imported, never reimplemented (SDS §14.2 / §20).
@@ -316,58 +404,93 @@ def _load_single_sample(
         len(class_mapping),
     )
     true_class_name = str(df.loc[selected_index[0], "label"])
-    del df
 
     return X_sample, true_class_name, raw_row
 
 
-@st.cache_data
-def _load_test_tensors(
+def _load_single_sample(
     processed_path: str,
     artifacts_dir: str,
-    sample_limit: int = 500,
+    row_position: int,
 ) -> tuple:
-    """Build the test tensors used by Tabs 2 and 4.
+    """Cached wrapper over :func:`_prepare_test_row`.
 
-    Purpose:
-        Prepare a bounded slice of the test split for interactive browsing.
-        The full test split is ~443k rows; the dashboard only ever displays one
-        row at a time, so materialising all of it would cost hundreds of
-        megabytes for no visible benefit.
+    Caching on ``(processed_path, signature, artifacts_dir, row_position)``
+    means the Explorer and Explainability tabs receive the *same* prepared
+    tensor for the same selected position, while a rewritten processed dataset
+    (new mtime) invalidates the entry. The frame itself is shared
+    process-wide by :func:`_load_processed_frame`.
 
     Args:
         processed_path: Path to the processed dataset file.
         artifacts_dir: ``config["paths"]["artifacts_dir"]``.
-        sample_limit: Maximum number of test rows exposed in the selector.
+        row_position: Position within the test split.
 
     Returns:
-        tuple: ``(X_test, y_test, class_mapping, feature_columns)``.
-
-    Raises:
-        FileNotFoundError: If the processed data or any artifact is missing.
+        tuple: ``(X_sample, true_class_name, raw_row)``.
     """
-    if not os.path.exists(processed_path):
-        raise FileNotFoundError(processed_path)
-
-    test_indices, feature_columns, label_encoder, class_mapping = (
-        _load_artifacts(artifacts_dir)
+    return _load_single_sample_cached(
+        processed_path,
+        _processed_frame_signature(processed_path),
+        artifacts_dir,
+        int(row_position),
     )
 
-    limited_indices = np.asarray(test_indices)[:sample_limit]
-    df = read_processed(processed_path)
 
-    # The sole tensor-preparation path (SDS §14.2) — the reshape/one-hot logic
-    # is never reimplemented in the dashboard.
-    X_test, y_test = prepare_model_ready_data(
-        df,
-        limited_indices,
-        feature_columns,
-        label_encoder,
-        len(class_mapping),
+@st.cache_data
+def _load_single_sample_cached(
+    processed_path: str,
+    signature: int,
+    artifacts_dir: str,
+    row_position: int,
+) -> tuple:
+    """Cached implementation of :func:`_load_single_sample`.
+
+    ``signature`` is part of the cache key only; the row itself is always
+    prepared by ``_prepare_test_row``.
+    """
+    return _prepare_test_row(
+        processed_path, artifacts_dir, row_position, signature
     )
-    del df
 
-    return X_test, y_test, class_mapping, feature_columns
+
+def _reverse_class_mapping(class_mapping: dict) -> dict:
+    """Return ``class_mapping`` keyed by ``int`` rather than JSON strings.
+
+    Args:
+        class_mapping: The persisted ``class_mapping.json`` contents.
+
+    Returns:
+        dict: ``{int(index): class_name}``.
+    """
+    return {int(key): value for key, value in class_mapping.items()}
+
+
+def _score_single_sample(
+    model,
+    X_sample: np.ndarray,
+    class_mapping: dict,
+) -> tuple:
+    """Score one prepared sample and name the predicted class.
+
+    Purpose:
+        The single scoring convention shared by the Explorer and
+        Explainability tabs, so a change to class-mapping handling cannot drift
+        between them (SDS §14.2 / §20).
+
+    Args:
+        model: The loaded CNN-GRU.
+        X_sample: Prepared tensor of shape ``(1, num_features, 1)``.
+        class_mapping: The persisted ``class_mapping.json`` contents.
+
+    Returns:
+        tuple: ``(predicted_index, predicted_class_name, probabilities)`` where
+            ``probabilities`` has shape ``(num_classes,)``.
+    """
+    probabilities = model.predict(X_sample, verbose=0)[0]
+    predicted_index = int(np.argmax(probabilities))
+    reverse_mapping = _reverse_class_mapping(class_mapping)
+    return predicted_index, reverse_mapping[predicted_index], probabilities
 
 
 # ---------------------------------------------------------------------------
@@ -377,12 +500,16 @@ def _load_test_tensors(
 _PROJECT_DESCRIPTION = (
     "A simulation-only Industrial IoT intrusion detection system. A single "
     "CNN-GRU architecture is trained two ways — federated (Flower + FedAvg "
-    "across virtual clients holding an IID partition) and centralized on the "
-    "full training split — so the two training paradigms can be compared "
+    "across virtual Ray actors holding an IID partition) and centralized on "
+    "the full training split — so the two training paradigms can be compared "
     "side by side on identical held-out data. Predictions are explained with "
-    "SHAP. This dashboard is strictly read-only: it displays artifacts "
-    "produced by the experiment scripts and never trains, partitions, or "
-    "reprocesses anything."
+    "SHAP. This demonstrates simulated federated learning and data locality: "
+    "the server-side driver loads the full processed dataset before "
+    "partitioning it, and differential privacy, secure aggregation, and "
+    "encrypted model updates are not implemented, so no formal privacy "
+    "guarantee is established. This dashboard is strictly read-only: it "
+    "displays artifacts produced by the experiment scripts and never trains, "
+    "partitions, or reprocesses anything."
 )
 
 
@@ -503,7 +630,7 @@ def render_explorer_tab(config: dict) -> None:
             artifacts_dir
         )
         preview, num_total_rows, num_total_columns = _load_dataset_preview(
-            processed_path
+            processed_path, _processed_frame_signature(processed_path)
         )
 
         st.subheader("Dataset preview")
@@ -556,7 +683,7 @@ def render_explorer_tab(config: dict) -> None:
         selected_position = int(selected_position)
         st.session_state["sample_index"] = selected_position
 
-        model_path = os.path.join(models_dir, "federated_global_model_keras215_v2.h5")
+        model_path = resolve_federated_model_path(config, models_dir)
         model = _load_model(model_path)
 
         # Prepared through the project's single tensor-preparation function,
@@ -565,12 +692,13 @@ def render_explorer_tab(config: dict) -> None:
             processed_path, artifacts_dir, selected_position
         )
 
-        probabilities = model.predict(X_sample, verbose=0)[0]
-        predicted_index = int(np.argmax(probabilities))
+        # Shared scoring helper: same convention as the Explainability tab.
+        predicted_index, predicted_class_name, probabilities = (
+            _score_single_sample(model, X_sample, class_mapping)
+        )
 
         # Reverse lookup with keys cast to int (SDS §18, Tab 2).
-        reverse_mapping = {int(k): v for k, v in class_mapping.items()}
-        predicted_class_name = reverse_mapping[predicted_index]
+        reverse_mapping = _reverse_class_mapping(class_mapping)
 
         st.subheader("Prediction")
         prediction_row = st.columns(3)
@@ -685,7 +813,7 @@ def render_explainability_tab(config: dict) -> None:
             config["paths"]["processed_data_file"],
         )
 
-        model_path = os.path.join(models_dir, "federated_global_model_keras215_v2.h5")
+        model_path = resolve_federated_model_path(config, models_dir)
         background_path = os.path.join(artifacts_dir, "shap_background.npy")
 
         # Always built from the persisted background array — the dashboard
@@ -693,19 +821,49 @@ def render_explainability_tab(config: dict) -> None:
         explainer = _build_explainer(model_path, background_path)
         model = _load_model(model_path)
 
-        X_test, _, _, feature_columns = _load_test_tensors(
-            processed_path, artifacts_dir
+        test_indices, feature_columns, _, class_mapping = _load_artifacts(
+            artifacts_dir
         )
+        num_test_samples = int(len(np.asarray(test_indices)))
 
+        # The selector on Tab 2 writes a position within the full test split.
+        # It is resolved through test_indices.pkl by _load_single_sample, so
+        # position 1000 is the 1000th held-out row — never clamped to the last
+        # row of a truncated 500-sample tensor.
         sample_index = int(st.session_state.get("sample_index", 0))
-        sample_index = min(sample_index, len(X_test) - 1)
-        st.caption(
-            f"Explaining test sample #{sample_index} "
-            f"(selected on the Predictions tab)."
+        if sample_index < 0 or sample_index >= num_test_samples:
+            raise IndexError(
+                f"Test row position {sample_index} is outside the test split "
+                f"(0..{num_test_samples - 1})."
+            )
+
+        # The exact same prepared tensor Tab 2 scored: same helper, same
+        # arguments, cached on the position.
+        X_sample, true_class_name, raw_row = _load_single_sample(
+            processed_path, artifacts_dir, sample_index
         )
 
-        sample = X_test[sample_index: sample_index + 1]
-        shap_values = explain_single_prediction(model, explainer, sample)
+        # Shared scoring helper: same convention as the Explorer tab.
+        predicted_index, predicted_class_name, probabilities = (
+            _score_single_sample(model, X_sample, class_mapping)
+        )
+
+        processed_row_index = int(raw_row.index[0])
+        st.caption(
+            f"Explaining test split position #{sample_index} "
+            f"(processed row index {processed_row_index:,}) — the sample "
+            f"selected on the Dataset & Model Explorer tab."
+        )
+
+        detail_row = st.columns(4)
+        detail_row[0].metric("Test split position", f"{sample_index:,}")
+        detail_row[1].metric("Predicted class", predicted_class_name)
+        detail_row[2].metric("True class", true_class_name)
+        detail_row[3].metric(
+            "Confidence", f"{float(probabilities[predicted_index]):.4f}"
+        )
+
+        shap_values = explain_single_prediction(model, explainer, X_sample)
 
         # Mean absolute contribution across classes for this one sample.
         contributions = np.mean(
@@ -729,11 +887,18 @@ def render_explainability_tab(config: dict) -> None:
         else:
             raise FileNotFoundError(summary_path)
 
-    except FileNotFoundError:
-        st.error(
-            "SHAP artifacts not found. "
-            "Run experiments/run_explainability.py first."
-        )
+    except CheckpointLoadError as exc:
+        st.error(f"Model checkpoint could not be loaded: {exc}")
+    except FileNotFoundError as exc:
+        # A missing model is a different remedy from missing SHAP artifacts;
+        # the loader's model messages name the training script to run.
+        if "model" in str(exc).lower():
+            st.error(str(exc))
+        else:
+            st.error(
+                "SHAP artifacts not found. "
+                "Run experiments/run_explainability.py first."
+            )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Explainability tab could not render: {exc}")
 
@@ -744,7 +909,7 @@ def _load_inference_bundle(artifacts_dir: str) -> dict:
 
     Purpose:
         Cached wrapper over ``load_inference_artifacts`` so the pickles are
-        read once per session rather than once per upload. ``artifacts_dir`` is
+        read once per process rather than once per upload. ``artifacts_dir`` is
         the cache key, which is why it is passed explicitly rather than read
         from the config inside the function.
 
@@ -757,7 +922,14 @@ def _load_inference_bundle(artifacts_dir: str) -> dict:
     Raises:
         FileNotFoundError: If any required artifact is missing.
     """
-    return load_inference_artifacts(_load_config())
+    config = _load_config()
+    # Honour the cache key rather than silently loading from whatever
+    # artifacts directory the config currently names.
+    config = {
+        **config,
+        "paths": {**config["paths"], "artifacts_dir": artifacts_dir},
+    }
+    return load_inference_artifacts(config)
 
 
 @st.cache_data(show_spinner=False)
@@ -791,6 +963,13 @@ def _predict_uploaded_file(
         FileNotFoundError: If the model or any artifact is missing.
     """
     import io
+
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise InvalidInputError(
+            f"The uploaded file is {len(file_bytes) / (1024 * 1024):.1f} MB, "
+            f"which exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit. "
+            f"Split it into smaller files."
+        )
 
     artifacts = _load_inference_bundle(artifacts_dir)
     model = _load_model(model_path)
@@ -842,9 +1021,7 @@ def _render_live_prediction_explanation(
     background_path = os.path.join(
         config["paths"]["artifacts_dir"], "shap_background.npy"
     )
-    model_path = os.path.join(
-        config["paths"]["models_dir"], FEDERATED_GLOBAL_MODEL_FILENAME
-    )
+    model_path = resolve_federated_model_path(config)
 
     if not os.path.exists(background_path):
         st.warning(
@@ -909,6 +1086,9 @@ def _render_live_prediction_explanation(
             "SHAP artifacts not found. "
             "Run experiments/run_explainability.py first."
         )
+        return
+    except CheckpointLoadError as exc:
+        st.warning(f"Model checkpoint could not be loaded: {exc}")
         return
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.warning(f"SHAP explanation could not be computed: {exc}")
@@ -1020,14 +1200,12 @@ def render_live_prediction_tab(config: dict) -> None:
             st.info("Upload a CSV file to generate predictions.")
             return
 
-        model_path = os.path.join(models_dir, FEDERATED_GLOBAL_MODEL_FILENAME)
+        model_path = resolve_federated_model_path(config, models_dir)
         model = _load_model(model_path)
-
-        uploaded_frame = pd.read_csv(uploaded_file, low_memory=False)
 
         # Cached on the uploaded bytes, so choosing a row to explain re-runs
         # the SHAP step only — not the prediction over the whole file.
-        with st.spinner(f"Predicting {len(uploaded_frame):,} row(s)..."):
+        with st.spinner("Predicting uploaded rows..."):
             results, report, X_uploaded = _predict_uploaded_file(
                 uploaded_file.getvalue(), artifacts_dir, model_path
             )
@@ -1081,12 +1259,16 @@ def render_live_prediction_tab(config: dict) -> None:
     except InvalidInputError as exc:
         # The uploader's own mistake, phrased for the uploader.
         st.error(str(exc))
-    except FileNotFoundError:
-        st.error(
-            "Preprocessing artifacts or the federated global model were not "
-            "found. Run experiments/run_preprocessing.py and "
-            "experiments/run_federated.py first."
-        )
+    except CheckpointLoadError as exc:
+        st.error(f"Model checkpoint could not be loaded: {exc}")
+    except FileNotFoundError as exc:
+        if "model" in str(exc).lower():
+            st.error(str(exc))
+        else:
+            st.error(
+                "Preprocessing artifacts not found. "
+                "Run experiments/run_preprocessing.py first."
+            )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Live Prediction tab could not render: {exc}")
 

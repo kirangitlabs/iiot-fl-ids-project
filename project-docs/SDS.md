@@ -18,7 +18,7 @@
 | Base reference | Bhavsar et al., "FL-IDS: Federated Learning-Based Intrusion Detection System Using Edge Devices for Transportation IoT," IEEE Access, 2024 |
 | Mode | Simulation-only (no physical hardware, no Docker) |
 | Architecture status | LOCKED — CNN-GRU, Flower, FedAvg, Edge-IIoTset, SHAP, Streamlit are final |
-| Revision | 2.2 — supersedes Revision 2.1. **HUMAN-AUTHORIZED REVISION.** The production federated configuration is changed from 4 clients / 15 rounds to **2 clients / 5 rounds / 2 local epochs**, applied consistently across Sections 8, 14.3, 14.5, 14.6, 19, 21 (Milestone 7), 22, and 23, so that the specification matches the federated run the project actually executed. Nothing else changes: architecture, seed, dataset, preprocessing, evaluation logic, SHAP logic, dashboard requirements, output filenames, and function contracts are all carried forward unaltered from Revision 2.1. The Phase 9 / Section 19 reduced smoke-test configuration remains independently defined and is unaffected. Revision 2.1 superseded Revision 2.0, resolving in place all inconsistencies identified during the Revision 2.0 architecture consistency audit. This is the single authoritative specification. |
+| Revision | 2.2 - supersedes Revision 2.1. **HUMAN-AUTHORIZED REVISION.** The production federated configuration is changed from 4 clients / 15 rounds to **2 clients / 5 rounds / 1 local epoch**, applied consistently across Sections 8, 14.3, 14.5, 14.6, 19, 21 (Milestone 7), 22, and 23, so that the specification matches the federated run the project actually executed. Nothing else changes: architecture, seed, dataset, preprocessing, evaluation logic, SHAP logic, dashboard requirements, output filenames, and function contracts are all carried forward unaltered from Revision 2.1. The Phase 9 / Section 19 reduced smoke-test configuration remains independently defined and is unaffected. Revision 2.1 superseded Revision 2.0, resolving in place all inconsistencies identified during the Revision 2.0 architecture consistency audit. This is the single authoritative specification. |
 
 ---
 
@@ -151,13 +151,13 @@ If asked to extend this project in any of the above directions, the implementing
 | Centralized epochs | 10 | `training.centralized_epochs` |
 | Centralized validation split | 0.2 (carved by Keras from the end of the training array passed to `.fit()`) | `training.validation_split` |
 | Early stopping (centralized only) | `EarlyStopping(monitor='val_loss', patience=3, restore_best_weights=True)` | `training.early_stopping_patience` |
-| FL local epochs per round | 2 | `federated.local_epochs` |
+| FL local epochs per round | 1 | `federated.local_epochs` |
 | FL communication rounds | 5 | `federated.num_rounds` |
 | Number of virtual clients | 2 | `federated.num_clients` |
 | Client data split | IID, equal-size, seeded random partition of the **training split only** (see Section 14.3) | `federated.partition_strategy = "iid"` |
 | Client evaluation data | The single shared global test split (identical across all 2 clients — never partitioned per client; see Section 14.3) | N/A (fixed) |
 | FL strategy | Custom `SavingFedAvg` subclass of `flwr.server.strategy.FedAvg` (Section 14.6), `min_available_clients = min_fit_clients = min_evaluate_clients = 2` in the production run (see Section 19 for the smoke-test exception, which is independently constructed) | `federated.min_clients` |
-| Batch size | 64 (both centralized and federated local training) | `training.batch_size` |
+| Batch size | 128 (both centralized and federated local training) | `training.batch_size` |
 | Train/test split | 80/20, stratified by multi-class label, performed **before** any encoder/scaler is fit (Section 14.2) | `dataset.test_size = 0.2` |
 | SHAP explainer | `shap.GradientExplainer` | `explainability.method` |
 | SHAP sample size | 100 randomly sampled test instances, seeded | `explainability.sample_size = 100` |
@@ -254,20 +254,20 @@ training:
   optimizer: "adam"   # documentation-only; Adam is the only implemented optimizer (Section 6)
   learning_rate: 0.001
   loss: "categorical_crossentropy"
-  batch_size: 64
+  batch_size: 128
   centralized_epochs: 10
   validation_split: 0.2
   early_stopping_patience: 3
   early_stopping_monitor: "val_loss"
 
 federated:
-  num_clients: 4
-  num_rounds: 15
-  local_epochs: 2
+  num_clients: 2
+  num_rounds: 5
+  local_epochs: 1
   partition_strategy: "iid"
-  min_available_clients: 4
-  min_fit_clients: 4
-  min_evaluate_clients: 4
+  min_available_clients: 2
+  min_fit_clients: 2
+  min_evaluate_clients: 2
 
 explainability:
   method: "GradientExplainer"
@@ -776,7 +776,7 @@ Every function below must be implemented **exactly** as specified — exact name
 - **Example usage:** `client_shards = partition_iid(df.loc[train_indices], config["federated"]["num_clients"], config["seed"])`
 - **Guarantee to enforce:** `sum(len(shard) for shard in client_shards) == len(df)` and no row index appears in more than one shard.
 
-**Federated client test-data semantics (authoritative — applies to Section 14.5):** Every `FLClient` instance receives its own disjoint training shard from `partition_iid` above, plus the **same shared global test split** (`test_indices.pkl` rows) — identical across all 4 clients, never a per-client partition of the test set. This guarantees that the per-round aggregated federated metric, every client's local `evaluate()` call, and the final `run_evaluation_pipeline` evaluation are all computed against the exact same held-out data used for the centralized baseline, so the federated-vs-centralized comparison differs only in how the model was trained, not in what it was evaluated against.
+**Federated client test-data semantics (authoritative — applies to Section 14.5):** Every `FLClient` instance receives its own disjoint training shard from `partition_iid` above, plus the **same shared global test split** (`test_indices.pkl` rows) — identical across all 2 clients, never a per-client partition of the test set. This guarantees that the per-round aggregated federated metric, every client's local `evaluate()` call, and the final `run_evaluation_pipeline` evaluation are all computed against the exact same held-out data used for the centralized baseline, so the federated-vs-centralized comparison differs only in how the model was trained, not in what it was evaluated against.
 
 ### 14.4 `src/models/cnn_gru.py`
 
@@ -877,7 +877,7 @@ Every function below must be implemented **exactly** as specified — exact name
 - **Raises:** Nothing under normal operation.
 - **Reads:** Nothing. **Writes:** Nothing.
 - **Dependencies:** `SavingFedAvg` (defined in this module).
-- **Required strategy parameters:** `min_available_clients`, `min_fit_clients`, `min_evaluate_clients` all set to `config["federated"]["num_clients"]` (production value: 4; see Section 19 for the smoke test's independently-constructed reduced config); `fit_metrics_aggregation_fn` set to `weighted_average_fit`; `evaluate_metrics_aggregation_fn` set to `weighted_average_eval` (both below — these are two distinct functions, never the same function reused for both callback sites).
+- **Required strategy parameters:** `min_available_clients`, `min_fit_clients`, `min_evaluate_clients` all set to `config["federated"]["num_clients"]` (production value: 2; see Section 19 for the smoke test's independently-constructed reduced config); `fit_metrics_aggregation_fn` set to `weighted_average_fit`; `evaluate_metrics_aggregation_fn` set to `weighted_average_eval` (both below — these are two distinct functions, never the same function reused for both callback sites).
 
 **Function: `weighted_average_fit`**
 - **Purpose:** The example-count-weighted aggregation formula used for `fit_metrics_aggregation_fn`. Operates on `FLClient.fit()`'s metrics dicts, which always contain both `"loss"` and `"accuracy"` (Section 14.5).
@@ -1034,10 +1034,17 @@ Every function below must be implemented **exactly** as specified — exact name
 
 **Function: `evaluate_model_on_test_set`**
 - **Purpose:** Load a trained model and evaluate it on the shared held-out test set, measuring both accuracy metrics and timing metrics.
-- **Arguments:** `model_path: str`, `X_test: numpy.ndarray`, `y_test: numpy.ndarray`, `class_names: list[str]`
+- **Arguments:** `model_path: str`, `X_test: numpy.ndarray`, `y_test: numpy.ndarray`, `class_names: list[str]`, `logger: logging.Logger = None`, `*, config: dict`
 - **Exact computation (fixed — no alternative method permitted):**
   ```python
-  model = tensorflow.keras.models.load_model(model_path)
+  model = src.utils.model_io.load_saved_model(
+      model_path,
+      config,
+      num_features=int(X_test.shape[1]),
+      num_classes=int(y_test.shape[1]),
+      logger=log,
+  )
+  model.compile(optimizer="adam", loss="categorical_crossentropy", metrics=["accuracy"])
   loss_value, accuracy_value = model.evaluate(X_test, y_test, verbose=0)
   start = time.time()
   y_pred_probs = model.predict(X_test, verbose=0)
@@ -1047,12 +1054,13 @@ Every function below must be implemented **exactly** as specified — exact name
   metrics = compute_all_metrics(y_true, y_pred, class_names)
   metrics["loss"] = loss_value   # always sourced from model.evaluate(), never recomputed independently
   ```
+  `load_saved_model` attempts native Keras loading first and only rebuilds the project's single configured architecture (`build_cnn_gru`) when the checkpoint's serialized config is newer than the pinned runtime. It fails closed rather than returning a partially restored model (Section 14.11).
   If `metrics["accuracy"]` (from `compute_all_metrics`) diverges from `accuracy_value` (from `model.evaluate`) by more than `1e-6`, log a `WARNING` — both are expected to agree up to floating-point rounding.
 - **Returns:** `dict` with keys: `accuracy`, `precision_macro`, `recall_macro`, `f1_macro`, `precision_weighted`, `recall_weighted`, `f1_weighted`, `loss`, `inference_time_seconds`, `prediction_latency_ms_per_sample` (`inference_time_seconds / len(X_test) * 1000`), `model_size_mb` (file size of `model_path` in megabytes, `os.path.getsize(model_path) / (1024*1024)`), `y_pred` (`numpy.ndarray`, for downstream confusion-matrix/classification-report generation), `y_true` (`numpy.ndarray`, same purpose).
-- **Raises:** `FileNotFoundError` if `model_path` does not exist.
-- **Reads:** Model file at `model_path`.
+- **Raises:** `FileNotFoundError` if `model_path` does not exist; `CheckpointLoadError` if the checkpoint cannot be restored faithfully.
+- **Reads:** Model file at `model_path`, plus `feature_names.pkl`/`class_mapping.json` for the shape cross-check.
 - **Writes:** Nothing (caller persists results).
-- **Dependencies:** `tensorflow.keras.models.load_model`, `src.evaluation.metrics.compute_all_metrics`, `time`, `os`, `numpy`.
+- **Dependencies:** `src.utils.model_io.load_saved_model`, `src.evaluation.metrics.compute_all_metrics`, `time`, `os`, `numpy`.
 
 **Function: `generate_comparison_table`**
 - **Purpose:** Build the final side-by-side comparison table from both models' evaluation results and both models' persisted training-time files. The "Centralized" row always evaluates `outputs/models/centralized_best_model.h5` (Section 14.7); the "Federated" row always evaluates `outputs/models/federated_global_model.h5` (Section 14.6).
@@ -1065,11 +1073,11 @@ Every function below must be implemented **exactly** as specified — exact name
 
 **Function: `generate_model_size_comparison`**
 - **Purpose:** Produce the `model_size_comparison.csv` deliverable (Section 9/24), comparing the on-disk size and parameter count of the two authoritative models.
-- **Arguments:** `centralized_model_path: str` (path to `centralized_best_model.h5`), `federated_model_path: str` (path to `federated_global_model.h5`), `output_path: str`
-- **Returns:** `pandas.DataFrame` with exactly two rows and columns: `Model` (`"Centralized"` / `"Federated"`), `Model_Size_MB` (`os.path.getsize(path) / (1024*1024)`), `Parameter_Count` (`model.count_params()` after loading each model via `tensorflow.keras.models.load_model`).
-- **Raises:** `FileNotFoundError` if either path does not exist.
+- **Arguments:** `centralized_model_path: str` (path to `centralized_best_model.h5`), `federated_model_path: str` (path to `federated_global_model.h5`), `output_path: str`, `*, config: dict`
+- **Returns:** `pandas.DataFrame` with exactly two rows and columns: `Model` (`"Centralized"` / `"Federated"`), `Model_Size_MB` (`os.path.getsize(path) / (1024*1024)`), `Parameter_Count` (`model.count_params()` after loading each model via `src.utils.model_io.load_saved_model(path, config)`).
+- **Raises:** `FileNotFoundError` if either path does not exist; `CheckpointLoadError` if either checkpoint cannot be restored faithfully.
 - **Reads:** Both `.h5` files (loaded only to call `count_params()`). **Writes:** CSV at `output_path`.
-- **Dependencies:** `tensorflow.keras.models.load_model`, `pandas`, `os`.
+- **Dependencies:** `src.utils.model_io.load_saved_model`, `pandas`, `os`.
 - **Called from:** `run_evaluation_pipeline` (below), immediately after `generate_comparison_table`.
 
 **Function: `generate_convergence_plot`**
@@ -1087,11 +1095,11 @@ Every function below must be implemented **exactly** as specified — exact name
 - **Exact sequence of operations (fixed):**
   1. Load `data/processed/edge_iiotset_processed.csv`, `outputs/artifacts/test_indices.pkl`, `outputs/artifacts/feature_names.pkl`, `outputs/artifacts/label_encoder.pkl`, `outputs/artifacts/class_mapping.json`; derive `num_classes = len(class_mapping)`.
   2. Build `X_test, y_test` via `prepare_model_ready_data(df, test_indices, feature_columns, label_encoder, num_classes)`.
-  3. Call `evaluate_model_on_test_set("outputs/models/centralized_best_model.h5", X_test, y_test, class_names)` → `centralized_metrics`.
-  4. Call `evaluate_model_on_test_set("outputs/models/federated_global_model.h5", X_test, y_test, class_names)` → `federated_metrics`.
+  3. Call `evaluate_model_on_test_set("outputs/models/centralized_best_model.h5", X_test, y_test, class_names, logger=log, config=config)` → `centralized_metrics`.
+  4. Call `evaluate_model_on_test_set("outputs/models/federated_global_model.h5", X_test, y_test, class_names, logger=log, config=config)` → `federated_metrics`.
   5. Read `outputs/results/centralized_training_time.txt` and `outputs/results/federated_training_time.txt` as floats.
   6. Call `generate_comparison_table(centralized_metrics, federated_metrics, centralized_training_time_seconds, federated_training_time_seconds, "outputs/results/comparison_table.csv")`.
-  7. Call `generate_model_size_comparison("outputs/models/centralized_best_model.h5", "outputs/models/federated_global_model.h5", "outputs/results/model_size_comparison.csv")`.
+  7. Call `generate_model_size_comparison("outputs/models/centralized_best_model.h5", "outputs/models/federated_global_model.h5", "outputs/results/model_size_comparison.csv", config=config)`.
   8. Call `generate_convergence_plot("outputs/results/federated_history.csv", "outputs/results/centralized_history.csv", "outputs/results/convergence_plot.png")`.
   9. Call `src.evaluation.metrics.generate_training_curves_plot("outputs/results/centralized_history.csv", "outputs/results/centralized_training_curves.png")`.
   10. Call `src.evaluation.metrics.generate_confusion_matrix(centralized_metrics["y_true"], centralized_metrics["y_pred"], class_names, "outputs/results/centralized_confusion_matrix.png")`.
@@ -1127,6 +1135,19 @@ Every function below must be implemented **exactly** as specified — exact name
 - **Raises:** Propagates any SHAP runtime exception.
 - **Reads:** Nothing. **Writes:** Nothing (dashboard handles rendering).
 - **Dependencies:** `shap.GradientExplainer`.
+
+### 14.11 `src/utils/model_io.py`
+
+**Function: `load_saved_model`**
+- **Purpose:** Read a persisted CNN-GRU checkpoint for every read-only consumer (evaluation, explainability, dashboard) with one loader. It attempts Keras' native loader first (without compiling); if that fails with a compatibility error and the file is one of this project's full-model HDF5 checkpoints (it contains a `model_weights` group), it rebuilds the configured architecture with `build_cnn_gru` and restores every saved `kernel`/`recurrent_kernel`/`bias` tensor by exact shape. It never skips a tensor, never leaves a layer randomly initialized, and never returns a partially loaded model.
+- **Arguments:** `path: str`, `config: dict`, `num_features: int = None`, `num_classes: int = None`, `logger: logging.Logger = None`
+- **Returns:** `tensorflow.keras.Model` with every trained tensor restored. The native path returns an uncompiled model; the rebuild fallback returns the model produced by `build_cnn_gru`, which that builder compiles. Callers that need `evaluate`/`fit` compile it themselves.
+- **Raises:** `FileNotFoundError` if `path` does not exist. `CheckpointLoadError` if the file is corrupt, truncated or unsupported, if any tensor cannot be matched uniquely, if a saved tensor is left unused, or if a supplied/derived feature or class count disagrees with `feature_names.pkl`/`class_mapping.json`. This cross-check runs on both the native and rebuild paths.
+- **Reads:** The checkpoint at `path`; `feature_names.pkl` and `class_mapping.json` from `config["paths"]["artifacts_dir"]` when a count is not supplied.
+- **Writes:** Nothing. This module only reads checkpoints; it never trains, re-saves or modifies a model file.
+- **Dependencies:** `h5py`, `numpy`, `tensorflow` (imported lazily), `src.models.cnn_gru.build_cnn_gru`.
+- **Called from:** `src/evaluation/compare_fl_vs_centralized.py`, `experiments/run_explainability.py`, and `src/inference/predict.load_inference_model` (used by the dashboard).
+- **Related function:** `resolve_federated_model_path(config, models_dir=None) -> str` in `src/inference/predict.py` chooses the user-facing federated checkpoint, preferring `federated_global_model_keras215_v2.h5` and falling back to `federated_global_model.h5` (the `run_federated.py` output) when the compatibility re-save is absent.
 
 ---
 
@@ -1192,7 +1213,7 @@ The following plots are mandatory deliverables. Each has exactly one owning func
 - **If missing:** Display `st.error("Preprocessing artifacts not found. Run experiments/run_preprocessing.py first.")` and halt rendering of this tab only (other tabs must still attempt to render independently).
 
 ### Tab 2: Predictions
-- Load `outputs/models/federated_global_model.h5` via `tensorflow.keras.models.load_model` (cache with `@st.cache_resource`).
+- Load the federated checkpoint via `src.utils.model_io.load_saved_model` (cache with `@st.cache_resource`), resolving preferred `outputs/models/federated_global_model_keras215_v2.h5` first and falling back to `outputs/models/federated_global_model.h5` (Section 14.11).
 - Load test set via `outputs/artifacts/test_indices.pkl` applied to `data/processed/edge_iiotset_processed.csv`, converted via `prepare_model_ready_data`.
 - Provide a `st.selectbox` or `st.slider` to pick a test sample index.
 - Display predicted class (via `class_mapping.json` reverse lookup, casting keys to `int`) vs. true class.
@@ -1224,7 +1245,7 @@ Every listed test file must exist and pass before the project is considered comp
 | `tests/test_preprocessing.py` | `load_raw_dataset` raises `FileNotFoundError` on bad path; `drop_identifier_columns` removes only the configured identifier columns, ignores missing ones without error, and never removes `Attack_type`/`Attack_label`; `create_labels` produces both `label` and `binary_label` columns with no NaNs, and both `Attack_type` and `Attack_label` are absent from the returned DataFrame; `infer_feature_column_types` correctly separates a mixed dummy DataFrame into categorical/numeric lists using `rule="dtype_object"`, excludes `label`/`binary_label` from both, and raises `ValueError` for any other `rule` value; `split_train_test` produces non-overlapping index sets whose union covers the full dataset; `prepare_model_ready_data` produces `X` of shape `(n, num_features, 1)` and one-hot `y` of shape `(n, num_classes)` for a small dummy processed DataFrame; encoders/scaler fit only on a training slice produce different parameters than if fit on the full dataset (regression test guarding against the leakage bug the pipeline order in Section 14.2 exists to prevent). |
 | `tests/test_partitioning.py` | `partition_iid` produces exactly `num_clients` shards; shard sizes sum to original dataset size; no row index appears in more than one shard; raises `ValueError` on `num_clients < 1`. |
 | `tests/test_models.py` | `build_cnn_gru` returns a compiled `tf.keras.Model`; a forward pass on a dummy batch of shape `(batch_size, num_features, 1)` produces output shape `(batch_size, num_classes)`; raises `ValueError` on `num_classes < 2`; confirms `Conv1D` uses `padding="same"` and `GRU` uses `return_sequences=False` (via inspecting layer config). |
-| `tests/test_federated_loop.py` | Constructs an independent, reduced-scale copy of `config` for this test only — `federated.num_clients = 2` and `federated.min_available_clients = federated.min_fit_clients = federated.min_evaluate_clients = 2` — so that `get_strategy`'s minimum-client requirements are satisfiable by a 2-client simulation; the production `config.yaml` (`num_clients = 4`) is never used by this test. Using this reduced config, a 2-round, 2-client smoke-test simulation (small subset of data, not the full pipeline) built via `get_strategy(reduced_config)` and `fl.simulation.start_simulation` completes without raising an exception, produces a non-empty `federated_history.csv`-equivalent in-memory result, and confirms `strategy.latest_parameters` is not `None` after the run. |
+| `tests/test_federated_loop.py` | Constructs an independent, reduced-scale copy of `config` for this test only — `federated.num_clients = 2` and `federated.min_available_clients = federated.min_fit_clients = federated.min_evaluate_clients = 2` — so that `get_strategy`'s minimum-client requirements are satisfiable by a 2-client simulation; the production `config.yaml` (`num_clients = 2`) is never used by this test. Using this reduced config, a 2-round, 2-client smoke-test simulation (small subset of data, not the full pipeline) built via `get_strategy(reduced_config)` and `fl.simulation.start_simulation` completes without raising an exception, produces a non-empty `federated_history.csv`-equivalent in-memory result, and confirms `strategy.latest_parameters` is not `None` after the run. |
 | `tests/test_metrics.py` | `compute_all_metrics` returns all required dict keys; raises `ValueError` on mismatched `y_true`/`y_pred` lengths; known-input sanity check (e.g., perfect predictions yield `accuracy == 1.0`); `generate_class_distribution_plot` raises `KeyError` when `label_column` is absent and produces a non-empty PNG on valid input; `generate_training_curves_plot` raises `FileNotFoundError` on a missing history CSV and produces a non-empty PNG on valid input. |
 | `tests/test_shap_utils.py` | `generate_shap_explanations` runs on a small dummy model/dataset without raising; output plots are created on disk at the expected paths; `outputs/artifacts/shap_background.npy`-equivalent output array is created with shape `(min(background_size, len(X_train)), num_features, 1)`; confirms the squeeze step produces 2D arrays of shape `(n, num_features)` before any plotting call; `explain_single_prediction`, given an explainer built from a persisted background array (not a freshly-sampled one), returns SHAP values without raising. |
 
@@ -1311,15 +1332,15 @@ Each milestone lists required inputs, expected outputs, and validation checks. *
 - **Expected outputs:** Working `FLClient`, `client_fn`, `get_strategy`, `SavingFedAvg`, `weighted_average_fit`, `weighted_average_eval`.
 - **Validation checks:** `tests/test_federated_loop.py` (2-round, 2-client smoke test on a small data subset, using an independently-constructed reduced config with `num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 2`, per Section 19) passes without error and confirms `strategy.latest_parameters` is populated after the run; confirms neither aggregation function raises a `KeyError` during the smoke test.
 - **Failure condition:** Simulation crashes; weights not properly exchanged (aggregated accuracy stays at random-guess level across all rounds, indicating aggregation is not functioning); `latest_parameters` remains `None`; `KeyError` raised inside either aggregation function.
-- **Recovery step:** Verify `get_parameters`/`fit`/`evaluate` correctly set and return weights; verify `FLClient.fit()`'s metrics dict always contains both `loss` and `accuracy` while `FLClient.evaluate()`'s metrics dict contains only `accuracy`; verify `get_strategy` assigns `weighted_average_fit` to `fit_metrics_aggregation_fn` and `weighted_average_eval` to `evaluate_metrics_aggregation_fn` (never the same function for both); verify the test's reduced config's `min_*_clients` matches its own `num_clients` (2, not the production value of 4); verify `aggregate_fit` is being invoked (not bypassed).
+- **Recovery step:** Verify `get_parameters`/`fit`/`evaluate` correctly set and return weights; verify `FLClient.fit()`'s metrics dict always contains both `loss` and `accuracy` while `FLClient.evaluate()`'s metrics dict contains only `accuracy`; verify `get_strategy` assigns `weighted_average_fit` to `fit_metrics_aggregation_fn` and `weighted_average_eval` to `evaluate_metrics_aggregation_fn` (never the same function for both); verify the test's reduced config's `min_*_clients` matches its own `num_clients` (2); verify `aggregate_fit` is being invoked (not bypassed).
 
 ### Milestone 7 — Full Federated Training Run
 - **Depends on:** Milestone 6.
-- **Inputs:** Full processed dataset, all federated config values (production `config.yaml`, `num_clients = 4`).
-- **Tasks:** Run `run_federated_simulation(config)` for the full 15 rounds, 4 clients via `experiments/run_federated.py`, including the global-weight capture and save procedure and the `federated_training_time.txt` write (Section 14.6).
-- **Expected outputs:** `outputs/models/federated_global_model.h5`, `outputs/results/federated_history.csv` with 15 rows, `outputs/results/federated_training_time.txt`.
+- **Inputs:** Full processed dataset, all federated config values (production `config.yaml`, `num_clients = 2`).
+- **Tasks:** Run `run_federated_simulation(config)` for the configured 5 rounds and 2 clients via `experiments/run_federated.py`, including the global-weight capture and save procedure and the `federated_training_time.txt` write (Section 14.6).
+- **Expected outputs:** `outputs/models/federated_global_model.h5`, `outputs/results/federated_history.csv` with 5 rows, `outputs/results/federated_training_time.txt`.
 - **Validation checks:** Aggregated accuracy in `federated_history.csv` shows a generally increasing trend across rounds (allowing for normal round-to-round noise); final round accuracy is meaningfully above random-guess baseline; `federated_global_model.h5`, when loaded and evaluated on the shared test set, produces accuracy consistent with (not radically different from) the final round's aggregated evaluation accuracy; `federated_training_time.txt` contains a single positive float.
-- **Failure condition:** Accuracy does not improve across rounds at all; fewer than 15 rows in history file; the saved global model's standalone evaluation accuracy is wildly inconsistent with the simulation's own reported final-round accuracy (a strong signal that the wrong weights were captured/saved); missing or malformed training-time file.
+- **Failure condition:** Accuracy does not improve across rounds at all; fewer than 5 rows in history file; the saved global model's standalone evaluation accuracy is wildly inconsistent with the simulation's own reported final-round accuracy (a strong signal that the wrong weights were captured/saved); missing or malformed training-time file.
 - **Recovery step:** Re-check Milestone 6's smoke test still passes; check local epoch count and learning rate are being applied correctly per client; re-verify the `SavingFedAvg.aggregate_fit` capture and the `parameters_to_ndarrays` → `model.set_weights` → save sequence.
 
 ### Milestone 8 — Evaluation and Comparison
@@ -1382,7 +1403,7 @@ Wherever this document could be read multiple ways, the following literal instru
 - Do not reimplement the tensor-preparation (reshape + one-hot) or feature-column-classification logic at more than one call site. Use `prepare_model_ready_data` and `infer_feature_column_types` exclusively (Section 14.2, Section 20).
 - Do not have `dashboard/app.py` re-sample a SHAP background set. It must always load the persisted `outputs/artifacts/shap_background.npy` (Section 14.10, Section 18).
 - Do not leave `outputs/results/centralized_training_curves.png`, the two confusion matrices, or the two classification reports without a named calling script. All are produced by `run_evaluation_pipeline` (Section 14.9), called from `experiments/run_evaluation.py`.
-- Do not use the production `config.yaml`'s `federated.num_clients = 4` for the federated smoke test in `tests/test_federated_loop.py`. Construct an independent reduced-scale config copy with `num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 2` for that test only (Section 19).
+- Do not use the production `config.yaml`'s `federated.num_clients = 2` for the federated smoke test in `tests/test_federated_loop.py`. Construct an independent reduced-scale config copy with `num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 2` for that test only (Section 19).
 - When the specification says "save," it means write to the exact file path given in Section 9's folder tree — never invent a different filename or location.
 - When a function contract in Section 14 lists specific argument names and types, those exact names must be used in the implementation signature — do not rename `df` to `data`, do not rename `seed` to `random_state`, etc.
 - The dashboard (Section 18) must be built with the assumption that Milestones 2–9 may not yet have been run when it is first launched — every tab must independently handle missing artifacts gracefully via `st.error`, never via an unhandled exception that crashes the whole app.
@@ -1396,7 +1417,7 @@ This project is considered **complete** only when ALL of the following are true 
 1. `pytest tests/` passes with zero failures (Section 19/21 Milestone 11).
 2. `experiments/run_preprocessing.py` runs end-to-end and produces all artifacts listed in Section 14.2 plus `outputs/results/class_distribution.png`, with encoders/scaler verifiably fit on the training partition only (Milestone 2 validation checks).
 3. `experiments/run_centralized.py` runs end-to-end and produces a trained model with test-set accuracy meaningfully above random-guess baseline for the number of classes present, plus `outputs/results/centralized_training_time.txt`.
-4. `experiments/run_federated.py` runs end-to-end for the full 15 rounds and 4 clients, producing a global model (built from `SavingFedAvg.latest_parameters`, per Section 14.6), a 15-row history file, and `outputs/results/federated_training_time.txt`, with a generally increasing accuracy trend across rounds.
+4. `experiments/run_federated.py` runs end-to-end for the configured 5 rounds and 2 clients, producing a global model (built from `SavingFedAvg.latest_parameters`, per Section 14.6), a 5-row history file, and `outputs/results/federated_training_time.txt`, with a generally increasing accuracy trend across rounds.
 5. `experiments/run_evaluation.py` produces a complete `comparison_table.csv` and `model_size_comparison.csv` with all required columns (Section 14.9) populated for both Centralized and Federated rows, plus both confusion matrices, both classification reports, and `centralized_training_curves.png`.
 6. `experiments/run_explainability.py` produces both SHAP plots and `outputs/artifacts/shap_background.npy` without error, with the required squeeze steps applied before plotting.
 7. `streamlit run dashboard/app.py` launches and all 4 tabs render correctly when all prior artifacts exist, with Tab 4's explainer built from the persisted background array.

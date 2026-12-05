@@ -66,7 +66,7 @@ def main() -> None:
         )
         # Only the label column is needed for the distribution plot. Parquet is
         # columnar, so this reads one column instead of materialising the whole
-        # ~1.9M x 95 frame purely to call value_counts on it.
+        # ~1.9M x 89 frame purely to call value_counts on it.
         df_processed = read_processed(processed_csv_path, columns=["label"])
         generate_class_distribution_plot(df_processed, "label", plot_path)
 

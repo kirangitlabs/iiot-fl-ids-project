@@ -4,12 +4,12 @@ This file is simultaneously the unit test for ``src/federated/server_app.py``
 and the smoke test for the whole federated loop (SDS Section 19, Milestone 6).
 
 Design constraints enforced here:
-  - The production ``configs/config.yaml`` (``num_clients = 4``) is **never**
-    used and **never** loaded or mutated. This module builds its own
-    independent, in-memory reduced config with
-    ``num_clients = min_available_clients = min_fit_clients =
-    min_evaluate_clients = 2`` so ``get_strategy``'s minimum-client thresholds
-    are satisfiable by a 2-client simulation (SDS Section 19, Section 22).
+  - The production ``configs/config.yaml`` is **never** used and **never**
+    loaded or mutated. This module builds its own independent in-memory config
+    with ``num_clients = min_available_clients = min_fit_clients =
+    min_evaluate_clients = 2`` and ``num_rounds = 2`` so the smoke test is
+    quick; the client count matches production, only the round count differs
+    (SDS Section 19, Section 22).
   - All data is synthetic and in-memory. No processed CSV, no artifact under
     ``outputs/``, and no file on disk is read or written by these tests.
   - The pinned ``flwr==1.8.0`` ``start_simulation(client_fn=..., num_clients=...,

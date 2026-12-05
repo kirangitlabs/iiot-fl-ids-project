@@ -35,12 +35,12 @@ import time
 # Ensure project root is on the path regardless of invocation style
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import tensorflow
-
+from src.inference.predict import FEDERATED_TRAINING_OUTPUT_FILENAME
 from src.utils.config_loader import load_config
 from src.utils.seed import set_global_seed
 from src.utils.logger import get_logger
 from src.utils.dataio import read_processed
+from src.utils.model_io import load_saved_model
 from src.preprocessing.encode_normalize import prepare_model_ready_data
 from src.explainability.shap_utils import generate_shap_explanations
 
@@ -78,14 +78,19 @@ def main() -> None:
         shap_plots_dir = config["paths"]["shap_plots_dir"]
 
         # ---- Load the explained model --------------------------------
-        model_path = os.path.join(models_dir, "federated_global_model.h5")
+        model_path = os.path.join(
+            models_dir, FEDERATED_TRAINING_OUTPUT_FILENAME
+        )
         if not os.path.exists(model_path):
             raise FileNotFoundError(
                 f"Federated global model not found: '{model_path}'. "
                 f"Run experiments/run_federated.py first."
             )
         logger.info("Loading federated global model from '%s'", model_path)
-        model = tensorflow.keras.models.load_model(model_path)
+        # Shared loader: native Keras first, then a strict
+        # weights-by-name/shape rebuild for checkpoints written by a newer
+        # Keras than the pinned one.
+        model = load_saved_model(model_path, config, logger=logger)
 
         # ---- Load processed data and preprocessing artifacts ---------
         processed_path = os.path.join(

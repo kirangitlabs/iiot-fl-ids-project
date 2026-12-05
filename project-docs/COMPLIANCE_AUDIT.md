@@ -1,5 +1,19 @@
 # IIoT Federated IDS — Repository Compliance Audit
 
+> **HISTORICAL SNAPSHOT — DO NOT USE AS CURRENT STATUS.**
+>
+> **Original audit date:** 2026-08-06
+> **Repository commit at audit time:** `58bf27c4d0f8843fe2ace2d15d0c7b5aefaa18a2`
+>
+> This document is retained only as provenance for the repository's state on
+> 2026-08-06. It is **superseded by the latest implementation audit** (the
+> Phase 2 final demo-readiness review, 2026-10-28). Statements in this file such
+> as "Explainability: NOT IMPLEMENTED", "Dashboard: NOT IMPLEMENTED", the
+> "~65%" overall estimate, and the "12 of 28 artifacts" inventory describe the
+> repository *at the original audit date* and are no longer true. Read the
+> current README, the latest audit, and the generated artifacts in `outputs/`
+> for the present status.
+>
 > **Audit type:** Read-only. This document records findings and the required fix
 > for each. No source file was modified while producing it.
 >

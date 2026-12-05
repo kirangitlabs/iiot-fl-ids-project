@@ -35,7 +35,6 @@ matplotlib.use("Agg")  # non-interactive backend — safe for scripts and tests
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import tensorflow
 
 from src.evaluation.metrics import (
     compute_all_metrics,
@@ -43,8 +42,10 @@ from src.evaluation.metrics import (
     generate_confusion_matrix,
     generate_training_curves_plot,
 )
+from src.inference.predict import FEDERATED_TRAINING_OUTPUT_FILENAME
 from src.preprocessing.encode_normalize import prepare_model_ready_data
 from src.utils.dataio import read_processed
+from src.utils.model_io import load_saved_model
 
 
 # Module-level fallback only. The real logger is always injected by
@@ -58,6 +59,8 @@ def evaluate_model_on_test_set(
     y_test: np.ndarray,
     class_names: list,
     logger: logging.Logger = None,
+    *,
+    config: dict,
 ) -> dict:
     """Load a trained model and evaluate it on the shared held-out test set.
 
@@ -75,6 +78,10 @@ def evaluate_model_on_test_set(
         class_names: Ordered list of class names, indexed by class integer.
         logger: Optional logger injected by the orchestrator.  Falls back to
             this module's logger when omitted.
+        config: The merged project configuration. Passed to
+            :func:`src.utils.model_io.load_saved_model` so checkpoints saved
+            by a newer Keras can be rebuilt from the project's own model
+            builder when native deserialization is unsupported.
 
     Returns:
         dict: ``accuracy``, ``precision_macro``, ``recall_macro``, ``f1_macro``,
@@ -97,7 +104,15 @@ def evaluate_model_on_test_set(
         )
 
     log.info("Loading model for evaluation: '%s'", model_path)
-    model = tensorflow.keras.models.load_model(model_path, compile=False)
+    # Shared loader: native Keras first, then a strict weights-by-name/shape
+    # rebuild for checkpoints written by a newer Keras than the pinned one.
+    model = load_saved_model(
+        model_path,
+        config,
+        num_features=int(X_test.shape[1]),
+        num_classes=int(y_test.shape[1]),
+        logger=log,
+    )
 
     model.compile(
         optimizer="adam",
@@ -220,6 +235,8 @@ def generate_model_size_comparison(
     centralized_model_path: str,
     federated_model_path: str,
     output_path: str,
+    *,
+    config: dict,
 ) -> pd.DataFrame:
     """Compare on-disk size and parameter count of the two models.
 
@@ -230,6 +247,8 @@ def generate_model_size_comparison(
         centralized_model_path: Path to ``centralized_best_model.h5``.
         federated_model_path: Path to ``federated_global_model.h5``.
         output_path: Path where the CSV is written.
+        config: The merged project configuration, forwarded to the shared
+            checkpoint loader when a rebuild is required.
 
     Returns:
         pandas.DataFrame: Exactly two rows with columns ``Model``,
@@ -247,7 +266,7 @@ def generate_model_size_comparison(
         ("Centralized", centralized_model_path),
         ("Federated", federated_model_path),
     ):
-        model = tensorflow.keras.models.load_model(path, compile=False)
+        model = load_saved_model(path, config, logger=_logger)
 
         model.compile(
             optimizer="adam",
@@ -444,15 +463,25 @@ def run_evaluation_pipeline(
             models_dir, "centralized_best_model.h5"
         )
         federated_model_path = os.path.join(
-            models_dir, "federated_global_model.h5"
+            models_dir, FEDERATED_TRAINING_OUTPUT_FILENAME
         )
 
         # ---- Steps 3-4: evaluate both authoritative models ---------------
         centralized_metrics = evaluate_model_on_test_set(
-            centralized_model_path, X_test, y_test, class_names, log
+            centralized_model_path,
+            X_test,
+            y_test,
+            class_names,
+            log,
+            config=config,
         )
         federated_metrics = evaluate_model_on_test_set(
-            federated_model_path, X_test, y_test, class_names, log
+            federated_model_path,
+            X_test,
+            y_test,
+            class_names,
+            log,
+            config=config,
         )
 
         # ---- Step 5: read both persisted training times ------------------
@@ -485,7 +514,10 @@ def run_evaluation_pipeline(
         # ---- Step 7: model size comparison -------------------------------
         size_path = os.path.join(results_dir, "model_size_comparison.csv")
         generate_model_size_comparison(
-            centralized_model_path, federated_model_path, size_path
+            centralized_model_path,
+            federated_model_path,
+            size_path,
+            config=config,
         )
         log.info("Saved %s", size_path)
 

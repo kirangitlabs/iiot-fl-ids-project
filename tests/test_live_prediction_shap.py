@@ -12,6 +12,7 @@ runs the genuine SHAP path against the persisted background and is skipped
 when the artifacts are absent.
 """
 
+import glob
 import os
 import unittest
 
@@ -27,6 +28,17 @@ from src.explainability.shap_utils import (
 ARTIFACTS_DIR = os.path.join("outputs", "artifacts")
 MODELS_DIR = os.path.join("outputs", "models")
 BACKGROUND_PATH = os.path.join(ARTIFACTS_DIR, "shap_background.npy")
+
+
+def _federated_checkpoint_available() -> bool:
+    """True when any checkpoint the inference path can resolve exists.
+
+    The glob avoids pinning these tests to the compatibility re-save: a fresh
+    run that produced only ``federated_global_model.h5`` is equally usable.
+    """
+    return bool(
+        glob.glob(os.path.join(MODELS_DIR, "federated_global_model*.h5"))
+    )
 
 
 def _make_shap_values(num_classes: int, num_features: int, seed: int = 0):
@@ -294,9 +306,7 @@ class TestPersistedBackground(unittest.TestCase):
 
 @unittest.skipUnless(
     os.path.exists(BACKGROUND_PATH)
-    and os.path.exists(
-        os.path.join(MODELS_DIR, "federated_global_model_keras215_v2.h5")
-    )
+    and _federated_checkpoint_available()
     and os.path.exists(os.path.join(ARTIFACTS_DIR, "feature_names.pkl")),
     "Model or SHAP artifacts not available.",
 )
@@ -305,21 +315,17 @@ class TestEndToEndExplanation(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        import tensorflow as tf
         import shap
 
         from src.inference.predict import (
-            FEDERATED_GLOBAL_MODEL_FILENAME,
             load_inference_artifacts,
+            load_inference_model,
         )
         from src.utils.config_loader import load_config
 
         cls.config = load_config("configs/config.yaml")
         cls.artifacts = load_inference_artifacts(cls.config)
-        cls.model = tf.keras.models.load_model(
-            os.path.join(MODELS_DIR, FEDERATED_GLOBAL_MODEL_FILENAME),
-            compile=False,
-        )
+        cls.model = load_inference_model(cls.config)
         cls.background = np.load(BACKGROUND_PATH)
         cls.explainer = shap.GradientExplainer(cls.model, cls.background)
 
@@ -379,9 +385,7 @@ class TestEndToEndExplanation(unittest.TestCase):
 
 @unittest.skipUnless(
     os.path.exists(os.path.join(ARTIFACTS_DIR, "feature_names.pkl"))
-    and os.path.exists(
-        os.path.join(MODELS_DIR, "federated_global_model_keras215_v2.h5")
-    ),
+    and _federated_checkpoint_available(),
     "Model or preprocessing artifacts not available.",
 )
 class TestReturnFeaturesContract(unittest.TestCase):
@@ -389,20 +393,15 @@ class TestReturnFeaturesContract(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        import tensorflow as tf
-
         from src.inference.predict import (
-            FEDERATED_GLOBAL_MODEL_FILENAME,
             load_inference_artifacts,
+            load_inference_model,
         )
         from src.utils.config_loader import load_config
 
         cls.config = load_config("configs/config.yaml")
         cls.artifacts = load_inference_artifacts(cls.config)
-        cls.model = tf.keras.models.load_model(
-            os.path.join(MODELS_DIR, FEDERATED_GLOBAL_MODEL_FILENAME),
-            compile=False,
-        )
+        cls.model = load_inference_model(cls.config)
 
         raw_path = os.path.join(
             cls.config["paths"]["raw_data_dir"],

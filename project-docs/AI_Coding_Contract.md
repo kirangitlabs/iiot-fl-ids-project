@@ -72,7 +72,7 @@ Every simulated client evaluates against the identical shared global test split 
 
 federated_global_model.h5 is always built from SavingFedAvg.latest_parameters, converted via parameters_to_ndarrays, loaded into a fresh build_cnn_gru instance. It is never a saved per-client local model.
 
-Production federated runs use num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 4. Only tests/test_federated_loop.py may use a reduced value (2), and only inside an independently constructed config copy that never mutates configs/config.yaml.
+Production federated runs use num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 2 (SDS Revision 2.2). tests/test_federated_loop.py also constructs an independent 2-client config copy; it never mutates configs/config.yaml.
 
 A.6 Evaluation Invariants
 
@@ -466,7 +466,7 @@ Logging required: Round-by-round aggregated metrics during the smoke test.
 
 Testing required: tests/test_federated_loop.py full pass — this is simultaneously the unit test and smoke test for this phase.
 
-Failure behaviour: Stop; Phase 10 (the expensive full 15-round/4-client run) must never be attempted before this smoke test is green.
+Failure behaviour: Stop; Phase 10 (the expensive full 5-round/2-client run) must never be attempted before this smoke test is green.
 
 Recovery behaviour: Per SDS Section 21 Milestone 6 — verify weight exchange, verify aggregation-function-to-callback assignment is not swapped, verify reduced config's min_*_clients matches its own num_clients.
 
@@ -496,9 +496,9 @@ Artifacts consumed: Processed data + preprocessing artifacts.
 
 Artifacts produced: outputs/models/{federated_global_model.h5, federated_model_summary.txt, federated_architecture.png}, outputs/results/{federated_history.csv, federated_training_time.txt}.
 
-Configuration keys allowed: federated.num_clients (=4), federated.num_rounds (=15), federated.local_epochs (=2) — production values only, never the test's reduced values.
+Configuration keys allowed: federated.num_clients (=2), federated.num_rounds (=5), federated.local_epochs (=1) - production values only, never the test's independently constructed values.
 
-Validation required: 15 rows in history; increasing accuracy trend; saved model's standalone evaluation consistent with simulation's own final-round reported accuracy; positive float in training-time file.
+Validation required: 5 rows in history; increasing accuracy trend; saved model's standalone evaluation consistent with simulation's own final-round reported accuracy; positive float in training-time file.
 
 Logging required: Per-round aggregated metrics, total training time, saved model path — via get_logger("federated_training", ...).
 
@@ -866,7 +866,7 @@ Human-authorized SDS revision
 
 Training pipeline
 
-Centralized: EarlyStopping+ModelCheckpoint, 10-epoch cap, 0.2 validation split. Federated: 4 clients, 15 rounds, 2 local epochs, IID partitioning, shared global test split
+Centralized: EarlyStopping+ModelCheckpoint, 10-epoch cap, 0.2 validation split. Federated: 2 clients, 5 rounds, 1 local epoch, IID partitioning, shared global test split
 
 Human-authorized SDS revision
 

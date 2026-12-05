@@ -308,7 +308,7 @@ def train_centralized_model(
         # batch_size is passed explicitly from config: Keras would otherwise
         # default to 32, which halves the throughput of this pass for no
         # reason. verbose=1 is deliberate — a silent multi-minute evaluation
-        # over 443k samples is indistinguishable from a hung process, which
+        # over 389,090 samples is indistinguishable from a hung process, which
         # invites an interrupt. The progress bar goes to stdout only and never
         # pollutes the log file.
         logger.info(

@@ -9,9 +9,9 @@ Run profiles
 The project supports two run profiles, selected without editing any code:
 
   ``FULL_EXPERIMENT`` (default)
-      ``configs/config.yaml`` exactly as written — 4 clients, 15 rounds,
-      2 local epochs, batch size 64. This is the profile intended for RunPod,
-      Colab, Kaggle, or any machine with headroom.
+      ``configs/config.yaml`` exactly as written — 2 clients, 5 rounds,
+      1 local epoch, batch size 128. This is the production configuration used
+      for the committed federated artifacts.
 
   ``LAPTOP_MODE``
       ``configs/config.yaml`` with ``configs/config_laptop.yaml`` deep-merged
@@ -77,7 +77,7 @@ def resolve_mode(mode: str = None) -> str:
 
     Raises:
         ValueError: If the resolved name is not a known profile. Failing here
-            is deliberate: silently running the 4-client profile because of a
+            is deliberate: silently running the full profile because of a
             typo like ``LAPTOP-MODE`` is exactly the crash this feature exists
             to prevent.
     """

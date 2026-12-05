@@ -159,10 +159,10 @@ class FLClient(NumPyClient):
 
         # ---- Tensor caching -----------------------------------------------
         # prepare_model_ready_data was previously called inside fit() AND
-        # inside evaluate(), i.e. 2x per client per round -> 120 conversions of
-        # the same rows over a 4-client, 15-round run. The conversion is a
-        # to_numpy + reshape over ~390k x 95 values, so this was pure repeated
-        # work. Built once here instead.
+        # inside evaluate(), i.e. 2x per client per round -> 20 conversions of
+        # the same rows over a 2-client, 5-round run. The conversion is a
+        # to_numpy + reshape over ~778k x 88 values per client, so this was
+        # pure repeated work. Built once here instead.
         self.X_train, self.y_train = prepare_model_ready_data(
             local_train,
             local_train.index.values,

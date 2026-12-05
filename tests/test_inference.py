@@ -31,11 +31,15 @@ import pytest
 from sklearn.preprocessing import LabelEncoder
 
 from src.inference.predict import (
+    FEDERATED_GLOBAL_MODEL_FILENAME,
+    FEDERATED_TRAINING_OUTPUT_FILENAME,
     InvalidInputError,
     get_expected_input_columns,
     load_inference_artifacts,
+    load_inference_model,
     predict_dataframe,
     prepare_uploaded_features,
+    resolve_federated_model_path,
     validate_uploaded_dataframe,
 )
 from src.preprocessing.encode_normalize import (
@@ -452,6 +456,87 @@ class TestPredictDataframe:
         model = _StubModel([[0.1, 0.8, 0.1]])
         with pytest.raises(InvalidInputError):
             predict_dataframe(pd.DataFrame({"unrelated": [1]}), model, artifacts)
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint resolution — the preferred re-save, with a training-output
+# fallback so a from-scratch run is usable
+# ---------------------------------------------------------------------------
+
+class TestCheckpointResolution:
+    """Tests for the federated checkpoint lookup."""
+
+    def _config(self, tmp_path) -> dict:
+        return {"paths": {"models_dir": str(tmp_path)}}
+
+    def test_prefers_the_compatibility_resave(self, tmp_path):
+        """When both files exist, the Keras-2.15 re-save is chosen."""
+        preferred = tmp_path / FEDERATED_GLOBAL_MODEL_FILENAME
+        fallback = tmp_path / FEDERATED_TRAINING_OUTPUT_FILENAME
+        preferred.write_bytes(b"preferred")
+        fallback.write_bytes(b"fallback")
+
+        resolved = resolve_federated_model_path(self._config(tmp_path))
+
+        assert resolved == str(preferred)
+
+    def test_falls_back_to_the_training_output(self, tmp_path):
+        """A fresh federated run is usable without a separate re-save step."""
+        fallback = tmp_path / FEDERATED_TRAINING_OUTPUT_FILENAME
+        fallback.write_bytes(b"fallback")
+
+        resolved = resolve_federated_model_path(self._config(tmp_path))
+
+        assert resolved == str(fallback)
+
+    def test_missing_checkpoint_names_the_training_script(self, tmp_path):
+        """The error tells the user which script produces the file."""
+        with pytest.raises(FileNotFoundError) as error:
+            resolve_federated_model_path(self._config(tmp_path))
+
+        message = str(error.value)
+        assert FEDERATED_GLOBAL_MODEL_FILENAME in message
+        assert FEDERATED_TRAINING_OUTPUT_FILENAME in message
+        assert "run_federated.py" in message
+
+    def test_load_inference_model_uses_the_resolved_path(
+        self, tmp_path, monkeypatch
+    ):
+        """The loader is handed the resolved checkpoint, unchanged."""
+        fallback = tmp_path / FEDERATED_TRAINING_OUTPUT_FILENAME
+        fallback.write_bytes(b"fallback")
+        seen = {}
+
+        def _fake_load(path, config):
+            seen["path"] = path
+            return "model-sentinel"
+
+        monkeypatch.setattr(
+            "src.inference.predict.load_saved_model", _fake_load
+        )
+
+        model = load_inference_model(self._config(tmp_path))
+
+        assert model == "model-sentinel"
+        assert seen["path"] == str(fallback)
+
+    def test_explicit_path_is_used_verbatim(self, tmp_path, monkeypatch):
+        """An explicit path bypasses resolution and is passed through."""
+        explicit = tmp_path / "some_other_checkpoint.h5"
+        explicit.write_bytes(b"explicit")
+        seen = {}
+
+        def _fake_load(path, config):
+            seen["path"] = path
+            return "model-sentinel"
+
+        monkeypatch.setattr(
+            "src.inference.predict.load_saved_model", _fake_load
+        )
+
+        load_inference_model(self._config(tmp_path), str(explicit))
+
+        assert seen["path"] == str(explicit)
 
 
 # ---------------------------------------------------------------------------

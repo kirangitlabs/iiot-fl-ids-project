@@ -1,15 +1,30 @@
-# Privacy-Preserving Federated Intrusion Detection for Industrial IoT (CNN-GRU)
+# Federated Intrusion Detection for Industrial IoT (CNN-GRU)
 
-A federated intrusion detection system for Industrial IoT network traffic. A lightweight
-CNN-GRU classifier is trained two ways on the Edge-IIoTset dataset — once centrally as a
-baseline, and once through a simulated federated setup where raw traffic never leaves the
-client — and both are scored on the same held-out test set. SHAP attributions explain the
-model globally and per prediction, and a read-only Streamlit dashboard exposes every
-artifact the pipeline produces, including live prediction on a user-uploaded CSV.
+A **simulated** federated intrusion detection system for Industrial IoT network traffic. A
+lightweight CNN-GRU classifier is trained two ways on the Edge-IIoTset dataset - once
+centrally as a baseline, and once through a Flower + Ray federated simulation in which each
+virtual client trains on its own IID shard - and both are scored on the same held-out test
+set. SHAP attributions explain the model globally and per prediction, and a read-only
+Streamlit dashboard exposes every artifact the pipeline produces, including live prediction
+on a user-uploaded CSV.
 
 This README documents the system **as implemented and executed**, verified against the
 files in this repository. The frozen design specification is `project-docs/SDS.md`; where
 the executed configuration differs from it, the executed values are stated here.
+
+### Privacy scope (read this before quoting a privacy claim)
+
+- This project demonstrates **simulated federated learning and a data-locality
+  architecture**, not a deployed privacy system.
+- The server-side simulation driver loads the **full processed dataset** before partitioning
+  it into virtual client shards. The "clients" are Ray actors on one machine; raw rows are
+  held by those actors rather than being sent over a network, but they are all present in
+  the same process tree and on the same host.
+- **Differential privacy, secure aggregation, and encrypted model updates are not
+  implemented.** Model updates are exchanged in the clear inside the simulation.
+- Therefore **no formal privacy guarantee is established** by the current implementation.
+  The only defensible claim is architectural data locality within the simulation. See
+  [Limitations](#limitations) for the full list.
 
 ## Pipeline
 
@@ -70,6 +85,13 @@ Input(88, 1)
 Adam (`learning_rate=0.001`), `categorical_crossentropy`, **35,471 parameters** — small
 enough for repeated federated parameter exchange.
 
+**The input is a feature vector, not a time series.** One row of 88 tabular features is
+reshaped to `(88, 1)`, so the Conv1D and GRU move along the *feature axis*. The GRU
+aggregates dependencies between feature values within a single flow record; it does not
+model packet order, flow order or any temporal sequence. `project-docs/SDS.md` (§3,
+points 2-4) states the same constraint. Calling this a "temporal" or "sequence" model would
+overstate what the code does.
+
 ## Executed configuration
 
 `configs/config.yaml` is the single source of truth; `src/utils/config_loader.py` resolves
@@ -90,19 +112,25 @@ a run profile from the `IIOT_MODE` environment variable and deep-merges an overl
 | `federated.client_val_split` | 0.2 |
 | `explainability.background_size` / `sample_size` | 100 / 100 |
 
-The committed federated artifacts are from a **2-client × 5-round × 1-local-epoch** run.
-The SDS's own reference YAML block specifies 4 clients × 15 rounds × 2 local epochs; that
-configuration exhausted memory on the 16 GB Windows target (Ray's memory-mapped object
-store fails with `ERROR_NO_SYSTEM_RESOURCES` around round 5). The reduction is documented
-in `configs/config_laptop.yaml`, which also serialises clients to one concurrent Ray
-actor. FedAvg is mathematically unaffected by serialising independent clients within a
-round.
+The committed federated artifacts are from a **2-client × 5-round × 1-local-epoch** run,
+which is also what SDS Revision 2.2 specifies. An earlier 4-client × 15-round ×
+2-local-epoch draft exhausted memory on the 16 GB Windows target (Ray's memory-mapped
+object store fails with `ERROR_NO_SYSTEM_RESOURCES` around round 5). The reduction is
+documented in `configs/config_laptop.yaml`, which also serialises clients to one
+concurrent Ray actor. FedAvg is mathematically unaffected by serialising independent
+clients within a round.
 
 
 ## Results
 
 Both models scored on the same 389,090-row held-out test set
-(`outputs/results/comparison_table.csv`):
+(`outputs/results/comparison_table.csv`). The table below was regenerated on
+**2026-10-28 at 23:01:13 IST** by `experiments/run_evaluation.py` (wall-clock
+181.37 s including data loading and artifact writing). Accuracy, macro-F1,
+weighted-F1, model sizes and training times reproduced the previous values
+exactly; loss changed only in the eighth decimal (0.099496230 → 0.099496208
+centralized, 0.229091093 → 0.229091138 federated), and the inference-timing
+columns were re-measured.
 
 | Metric | Centralized | Federated |
 |---|---|---|
@@ -113,15 +141,33 @@ Both models scored on the same 389,090-row held-out test set
 | F1 (weighted) | 0.9540 | 0.8829 |
 | Loss | 0.0995 | 0.2291 |
 | Training time (s) | 898.1 | 4757.6 |
-| Latency (ms/sample) | 0.101 | 0.095 |
+| Latency (ms/sample) | 0.107 | 0.099 |
 | Model size (MB) | 0.446 | 0.167 |
+
+**Timing is not hardware-independent.** The latency figures are a single
+`model.predict` pass over 389,090 samples on this project's CPU-only Windows
+machine, measured on 2026-10-28. They include TensorFlow overhead and will
+differ on other CPUs, GPUs, batch sizes, and library versions. The training
+times are read from the persisted `*_training_time.txt` files and were not
+re-measured by the evaluation run.
 
 Federated accuracy across rounds (`outputs/results/federated_history.csv`): 0.720 → 0.720
 → 0.720 → 0.814 → 0.886. Round 3 shows a loss spike (1.34) before convergence resumes.
 
-The federated model gives up roughly 7 accuracy points for the privacy property that raw
-traffic never leaves the client. The gap is widest on macro-F1 (0.81 → 0.53), meaning the
-rare attack classes are what federation costs most under this reduced configuration.
+**Training-log provenance.** The exact training log for the shipped
+2-client × 5-round × 1-local-epoch federated model is **not available** in
+`logs/`. The retained federated logs are from earlier 4-client × 15-round ×
+2-local-epoch drafts and are not evidence for the shipped checkpoint. The
+shipped model's provenance is the persisted artifacts
+(`outputs/models/federated_global_model.h5`, `outputs/results/federated_history.csv`,
+`outputs/results/federated_training_time.txt`) plus the evaluation reproduced
+on 2026-10-28. No training log has been reconstructed or invented.
+
+The federated model gives up roughly 7 accuracy points for data locality — in this
+simulation, raw rows stay inside each client's Ray actor rather than being shipped to the
+server. The gap is widest on macro-F1 (0.81 → 0.53), meaning the rare attack classes are
+what federation costs most under this reduced configuration. This is an architectural
+data-locality observation, **not** a privacy guarantee.
 
 ### Evaluation artifacts
 
@@ -187,23 +233,74 @@ contributions toward that row's predicted class, ranked by absolute magnitude, w
 downloadable CSV of the contributions. The explanation runs against the exact tensor the
 model scored (`predict_dataframe(..., return_features=True)`), not a recomputed one.
 
+### Demo CSV
+
+`data/demo_mixed_classes.csv` is a separate, ready-to-upload demonstration file. It
+contains **34 genuine rows drawn from the held-out test split**: 2 rows from each of the 15
+classes, plus four additional rows (three Normal, one Vulnerability_scanner) chosen so that
+every MQTT/HTTP categorical column retains at least one non-numeric string after the CSV
+round-trip. It has the 48 required raw Edge-IIoTset columns plus `Attack_type`.
+
+- `Attack_type` is the **dataset ground-truth label**, retained for evaluation. The
+  inference path treats it as an extra column and ignores it, exactly as documented above.
+- `data/demo_mixed_classes_predictions.csv` is the **actual model output** for those rows,
+  with `Attack_type` (ground truth) beside `predicted_class`, `confidence` and `status`.
+  It is a demonstration transcript, not a benchmark: the rows are class-balanced, so the
+  match rate is not comparable to the 389,090-row test accuracy. The current transcript
+  records 20 exact-class matches out of 34 rows (all five Normal rows are correct).
+- No input value was fabricated. The rows were read from `data/raw/edge_iiotset.csv`,
+  de-duplicated in the same order as the persisted preprocessing, and selected by their
+  persisted `test_indices.pkl` positions. The CSV round-trip was verified to reproduce the
+  processed feature vectors for every row.
+
+Run it through the same inference entry point the dashboard uses:
+
+```bash
+python -c "import pandas as pd; from src.utils.config_loader import load_config; from src.inference.predict import load_inference_artifacts, load_inference_model, predict_dataframe; c=load_config('configs/config.yaml'); a=load_inference_artifacts(c); m=load_inference_model(c); d=pd.read_csv('data/demo_mixed_classes.csv'); r,_=predict_dataframe(d,m,a); print(r.to_string(index=False))"
+```
+
+Or open the dashboard's **Live Prediction** tab and upload
+`data/demo_mixed_classes.csv`. Predictions are the model's output and are **not guaranteed**
+to equal `Attack_type`; the model's federated macro-F1 is 0.53, so rare-class errors are
+expected.
+
 ## Installation
 
 Python 3.10.
+
+The commands in this README assume the Python environment containing the
+installed requirements is active. From this checkout on Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+On macOS/Linux, use `source .venv/bin/activate`. If you prefer not to activate,
+call the environment explicitly: `.venv\Scripts\python.exe` for Python commands
+and `.venv\Scripts\streamlit.exe run dashboard/app.py` for the dashboard.
 
 ```bash
 pip install -r requirements.txt
 ```
 
 Pinned in `requirements.txt`: `tensorflow==2.15.1`, `flwr[simulation]==1.8.0`,
-`ray==2.6.3`, `shap==0.44.1`, plus scikit-learn, pandas, numpy, streamlit, matplotlib,
-pyyaml, pytest. `requirements_colab.txt` is the Colab variant.
+`ray==2.6.3`, `shap==0.44.1`, plus scikit-learn, pandas, numpy, **pyarrow**,
+**h5py**, streamlit, matplotlib, pyyaml, pytest. `requirements_colab.txt` is
+the Colab variant.
 
-Two optional extras:
+`pyarrow` is a required dependency, not an optional extra: the default
+`paths.processed_data_file` is
+`data/processed/edge_iiotset_processed.parquet`, and every reader
+(`src/utils/dataio.py`, the dashboard, evaluation) goes through
+`read_processed`. The installed environment uses pyarrow 25.0.0, which
+`requirements.txt` pins exactly (`pyarrow==25.0.0`) so two installs months
+apart resolve identically. `h5py` is declared explicitly because
+`src/utils/model_io.py` imports it at module scope to inspect checkpoint
+structure and plan the Keras-3 rebuild; it previously arrived only
+transitively through TensorFlow.
 
-- **Parquet** — `configs/config.yaml` defaults to a `.parquet` processed file, which needs
-  a Parquet engine (`pip install pyarrow`). It is not pinned in `requirements.txt`; the
-  alternative is setting `paths.processed_data_file` to `edge_iiotset_processed.csv`.
+One optional extra remains:
+
 - **Architecture diagrams** — `*_architecture.png` export needs `pydot` and system
   Graphviz. Best-effort: the pipeline logs a warning and continues without them.
 
@@ -258,11 +355,24 @@ outputs/
 └── shap_plots/    shap_summary_plot.png, shap_bar_plot.png
 ```
 
-`federated_global_model_keras215_v2.h5` is the checkpoint the inference path and dashboard
-load; the filename is declared once, as
-`FEDERATED_GLOBAL_MODEL_FILENAME` in `src/inference/predict.py`, so the two cannot drift
-onto different weights. `federated_global_model.h5` is the original training output,
-retained as the provenance of the results above.
+`federated_global_model_keras215_v2.h5` is the preferred checkpoint for the inference path
+and dashboard; the filename is declared once, as `FEDERATED_GLOBAL_MODEL_FILENAME` in
+`src/inference/predict.py`, so the two cannot drift onto different weights. If that file is
+absent (for example after a fresh run that only produces the training output),
+`resolve_federated_model_path` falls back to `federated_global_model.h5` rather than
+failing. `federated_global_model.h5` is the original training output and is the checkpoint
+`experiments/run_evaluation.py` scores. The two files were verified to produce identical
+probabilities and identical argmax classes on a 200-row test subset (max absolute
+probability difference 0.0) through the shared loader; the `_keras215_v2` file is the
+compatibility serialization of the same trained weights.
+
+**Trust boundary:** `load_saved_model` unpickles `scaler.pkl`,
+`label_encoder.pkl`, `categorical_encoder.pkl`, and the split index pickles from
+`outputs/artifacts/`, and Keras `load_model` may deserialize Lambda layers. Only
+load checkpoints and artifacts produced by this project's own pipeline. Nothing in
+the loader validates a checksum or sandbox, so treat a downloaded or shared
+`outputs/` directory as untrusted code and run it in a disposable environment
+first.
 
 ## Repository layout
 
@@ -274,7 +384,7 @@ iiot-fl-ids-project/
 ├── logs/             one timestamped log per script run
 ├── outputs/          artifacts/, models/, results/, shap_plots/
 ├── src/
-│   ├── utils/        config_loader, logger, seed, dataio
+│   ├── utils/        config_loader, logger, seed, dataio, model_io
 │   ├── preprocessing/ load_dataset, encode_normalize
 │   ├── partitioning/ partition_data (IID sharding)
 │   ├── models/       cnn_gru (the only model builder)
@@ -285,8 +395,8 @@ iiot-fl-ids-project/
 │   └── inference/    predict (read-only user-facing path)
 ├── dashboard/app.py  5-tab read-only Streamlit app
 ├── experiments/      5 orchestration entry points
-├── tests/            7 pytest modules
-└── project-docs/     SDS, AI Coding Contract, phase prompts, compliance audit
+├── tests/             9 pytest modules
+└── project-docs/     SDS, AI Coding Contract, phase prompts, historical compliance audit
 ```
 
 ## Reproducibility
@@ -310,13 +420,17 @@ iiot-fl-ids-project/
 pytest tests/ -q
 ```
 
-**179 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
+**196 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
 (including train/test leakage regression tests), `test_partitioning.py`, `test_models.py`
-(layer-by-layer architecture assertions), `test_federated_loop.py` (a 2-client
-reduced-config simulation smoke test that never touches the production config),
-`test_inference.py` (upload validation and prediction contracts, including against the
-persisted artifacts), and `test_live_prediction_shap.py` (end-to-end explanation coverage
-across every class and feature).
+(layer-by-layer architecture assertions), `test_model_io.py` (native and compatibility
+checkpoint loading, tensor-by-tensor restoration, corrupt/missing/shape-mismatch errors),
+`test_federated_loop.py` (a 2-client reduced-config simulation smoke test that never
+touches the production config), `test_inference.py` (upload validation and prediction
+contracts, including against the persisted artifacts), `test_live_prediction_shap.py`
+(end-to-end explanation coverage across every class and feature), and
+`test_dashboard_explainability.py` (the Explainability tab's test-row selection convention:
+positions below and above the old 500-row cap, no clamping, and prediction/explanation
+input identity).
 
 `tests/test_metrics.py` and `tests/test_shap_utils.py` are named in SDS Section 24 but are
 not present. Those modules are implemented and have produced all their artifacts, but they
@@ -332,14 +446,25 @@ carry no dedicated automated coverage beyond the SHAP paths exercised by
 - **Rare-class performance.** Macro-F1 of 0.53 federated versus 0.81 centralized means
   minority attack classes are detected substantially less reliably under federation, even
   with balanced class weights.
-- **Simulated federation.** Flower's Ray simulation runs all clients in one process on one
-  machine. There is no real network partition, no client dropout, no stragglers, and no
-  communication cost measurement.
+- **Simulated federation, not real devices.** Flower's Ray simulation runs all clients as
+  actors in one process tree on one machine. The "clients" are virtual shards, not
+  industrial gateways or PLCs: there is no real network partition, no client dropout, no
+  stragglers, no on-device memory limit, and no communication-cost measurement. The
+  server-side simulation driver loads the full processed dataset into memory before
+  partitioning it, so all rows exist on the same host.
 - **IID partitioning only.** Shards are drawn IID. Real IIoT deployments are non-IID by
   nature, which is typically harder for FedAvg.
-- **No formal privacy guarantee.** The privacy property is architectural — raw traffic
-  stays on the client — not cryptographic. No differential privacy, secure aggregation, or
-  gradient-inversion defence is implemented.
+- **No formal privacy guarantee.** The only privacy-relevant property is architectural
+  data locality inside the simulation: each client's shard is held by its Ray actor and
+  raw rows are not shipped to the server. This is not a cryptographic or statistical
+  guarantee. No differential privacy, secure aggregation, update encryption, or
+  gradient-inversion defence is implemented. Model updates themselves are exchanged in
+  the clear inside the simulation, the server driver holds the full dataset before
+  partitioning, and no privacy budget is measured. Do not describe this implementation as
+  differentially private, secure, or privacy-preserving in a formal sense.
+- **Feature-axis pseudo-sequence, not temporal modelling.** The model input is a single
+  88-feature row reshaped to `(88, 1)`. The Conv1D/GRU operate along the feature axis;
+  there is no packet-order or time-window structure, so no temporal claim is supported.
 - **Single dataset, single architecture.** Results are specific to Edge-IIoTset and to
   this one CNN-GRU; no cross-dataset or cross-architecture generalisation is claimed.
 - **CPU-only determinism.** See Reproducibility above.
@@ -348,7 +473,7 @@ carry no dedicated automated coverage beyond the SHAP paths exercised by
 
 | Document | Purpose |
 |---|---|
-| `project-docs/SDS.md` | Frozen software design specification (Revision 2.1) |
+| `project-docs/SDS.md` | Frozen software design specification (Revision 2.2) |
 | `project-docs/AI_Coding_Contract.md` | Locked values and invariants |
 | `project-docs/Phase_Implementation_Prompts.md` | Phase-by-phase implementation plan |
-| `project-docs/COMPLIANCE_AUDIT.md` | Read-only compliance audit findings |
+| `project-docs/COMPLIANCE_AUDIT.md` | Historical audit snapshot (2026-08-06), superseded by the latest implementation audit |

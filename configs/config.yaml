@@ -81,10 +81,11 @@ training:
   validation_split: 0.2
   early_stopping_patience: 3
   early_stopping_monitor: "val_loss"
-  # Edge-IIoTset is extremely imbalanced: Normal has 1,615,643 rows against
-  # Fingerprinting's 1,001 (1614:1). With unweighted categorical crossentropy a
-  # model that never predicts the rare attack classes still scores ~96%
-  # accuracy. Balanced class weights make the rare-class recall trainable.
+  # Edge-IIoTset is extremely imbalanced: after de-duplication the processed
+  # dataset has 1,399,624 Normal rows against Fingerprinting's 853 (~1,640:1).
+  # With unweighted categorical crossentropy a model that never predicts the
+  # rare attack classes still scores ~96% accuracy. Balanced class weights make
+  # the rare-class recall trainable.
   use_class_weights: true
 
 federated:
@@ -97,7 +98,7 @@ federated:
   min_evaluate_clients: 2
   # Fraction of each client's own shard held out as a LOCAL validation split.
   # FLClient.evaluate reports on this local split, so weighted_average_eval
-  # aggregates four genuinely different numbers instead of four copies of the
+  # aggregates two genuinely different numbers instead of two copies of the
   # same global-test-set score. The global test set is evaluated once per round
   # by the server itself (server-side central evaluation).
   client_val_split: 0.2

@@ -1,32 +1,23 @@
-# Virtual Environment
+# Environment and secrets
 .venv/
+.env
 
-# Python cache
+# Python and test cache
 __pycache__/
 *.py[cod]
-
-# Pytest
 .pytest_cache/
 
-# VS Code
+# Editor and OS
 .vscode/
-
-# Logs
-logs/
-*.log
-
-# Operating System
 .DS_Store
 Thumbs.db
 
-# Generated outputs
+# Logs and outputs
+logs/
+*.log
 outputs/
 
-# Processed data
-data/processed/
 # Datasets
 data/raw/
 data/processed/
-
-# Generated outputs
-outputs/
+data/**/*.csv

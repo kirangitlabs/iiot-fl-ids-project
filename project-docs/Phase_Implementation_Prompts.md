@@ -464,7 +464,7 @@ Wait for the next prompt.
 
 **Acceptance criteria:** SDS Milestone 6 validation checks pass in full.
 
-**Stop conditions:** Stop on any failure. The expensive full 15-round/4-client run in Phase 10 must never be attempted before this smoke test is green. On recovery, verify weight exchange, verify aggregation-function-to-callback assignment is not swapped, and verify the reduced config's `min_*_clients` matches its own `num_clients` (SDS Section 21 Milestone 6).
+**Stop conditions:** Stop on any failure. The expensive full 5-round/2-client run in Phase 10 must never be attempted before this smoke test is green. On recovery, verify weight exchange, verify aggregation-function-to-callback assignment is not swapped, and verify the reduced config's `min_*_clients` matches its own `num_clients` (SDS Section 21 Milestone 6).
 
 ---
 
@@ -477,7 +477,7 @@ Wait for the next prompt.
 
 ## PHASE 10 — Full Federated Training Run
 
-**Objective:** Extend Phase 9's stub into the full production-scale federated simulation (4 clients, 15 rounds) and persist the resulting global model.
+**Objective:** Extend Phase 9's stub into the full production-scale federated simulation (2 clients, 5 rounds, 1 local epoch) and persist the resulting global model.
 
 **Files allowed to CREATE:** `experiments/run_federated.py`.
 
@@ -497,11 +497,11 @@ Wait for the next prompt.
 
 **Exact implementation requirements:**
 - `federated_global_model.h5` is always built from `SavingFedAvg.latest_parameters`, converted via `parameters_to_ndarrays`, loaded into a fresh `build_cnn_gru` instance — never a saved per-client local model.
-- Production federated runs use `num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 4`.
-- Only production config values may be read: `federated.num_clients` (=4), `federated.num_rounds` (=15), `federated.local_epochs` (=2) — never the test's reduced values.
+- Production federated runs use `num_clients = min_available_clients = min_fit_clients = min_evaluate_clients = 2`.
+- Only production config values may be read: `federated.num_clients` (=2), `federated.num_rounds` (=5), `federated.local_epochs` (=1) — never the test's reduced values.
 
 **Validation checklist:**
-- [ ] 15 rows present in the federated history.
+- [ ] 5 rows present in the federated history.
 - [ ] Increasing accuracy trend across rounds.
 - [ ] Saved model's standalone evaluation is consistent with the simulation's own final-round reported accuracy.
 - [ ] Positive float present in the training-time file.

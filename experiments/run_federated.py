@@ -6,8 +6,8 @@ Orchestration script that:
   3. Constructs the "federated_training" logger (SDS Section 13's fixed
      logger-name table) and passes it down into the federated server module.
   4. Calls run_federated_simulation(config, logger) to run the production
-     4-client / 15-round simulation and persist all federated artifacts
-     (SDS Section 14.6).
+     2-client / 5-round / 1-local-epoch simulation and persist all federated
+     artifacts (SDS Section 14.6).
 
 This script introduces no simulation logic of its own — it is a thin
 orchestrator. The single simulation entry point in the project is
@@ -41,7 +41,7 @@ def main() -> None:
         Wire the production config, the global seed, and the
         ``federated_training`` logger into ``run_federated_simulation``.
         Production federated values are used exactly as configured
-        (``num_clients=4``, ``num_rounds=15``, ``local_epochs=2``) — the smoke
+        (``num_clients=2``, ``num_rounds=5``, ``local_epochs=1``) — the smoke
         test's reduced values are never read here.
 
     Returns:

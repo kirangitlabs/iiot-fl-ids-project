@@ -4,6 +4,13 @@ ray==2.6.3
 scikit-learn==1.6.1
 pandas>=2.0,<2.3
 numpy>=1.24,<1.27
+# pyarrow: read_processed()/write_processed() use .parquet with snappy, and
+# pandas does not install a Parquet engine itself. The primary Windows/Linux
+# environment is pinned exactly (rather than ranged) so two installs months
+# apart resolve the same engine; requirements_colab.txt deliberately uses
+# pyarrow<17 because its streamlit<1.40 line targets the numpy-1.x ABI there.
+pyarrow==25.0.0
+h5py>=3.10,<4
 shap==0.44.1
 streamlit>=1.30,<1.40
 matplotlib>=3.7,<3.10

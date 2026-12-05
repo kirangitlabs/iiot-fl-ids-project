@@ -410,8 +410,8 @@ def prepare_model_features(
     # float32, not the pandas float64 default. Keras casts to float32 on the
     # way into the graph regardless, so building the tensor as float64 first
     # allocates exactly twice the RAM needed and then throws half of it away.
-    # For the centralized training split (1.55M rows x ~95 features) this is
-    # the difference between ~1.2 GB and ~590 MB, and the federated path pays
+    # For the centralized training split (1.56M rows x 88 features) this is
+    # the difference between ~1.1 GB and ~550 MB, and the federated path pays
     # it once per Ray actor.
     return (
         df.loc[indices, feature_columns]

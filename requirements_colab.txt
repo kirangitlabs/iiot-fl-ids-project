@@ -207,6 +207,8 @@ scikit-learn>=1.5,<1.7
 pandas>=2.2,<2.3
 # pyarrow: read_processed()/write_processed() use .parquet with snappy. pandas
 # does not install a parquet engine itself. <17 keeps the numpy 1.x ABI build.
+# The primary requirements.txt pins pyarrow==25.0.0 instead, matching the
+# Windows/Linux environment; the two files differ by design.
 pyarrow>=14.0,<17.0
 
 # --- Visualization / app -----------------------------------------------------
@@ -327,7 +329,7 @@ pydot>=1.4.2
 #         print(tf.reduce_sum(tf.random.normal([1000, 1000])).numpy())
 #
 # Cell 5 — run the federated simulation:
-#     # run_federated.py reads configs/config.yaml (4 clients x 15 rounds) and
+#     # run_federated.py reads configs/config.yaml (2 clients x 5 rounds) and
 #     # requires data/processed/edge_iiotset_processed.parquet plus the
 #     # outputs/artifacts/*.pkl written by run_preprocessing.py. Run
 #     # preprocessing first if outputs/artifacts/ is empty.
@@ -339,7 +341,7 @@ pydot>=1.4.2
 #     # does not advertise the T4 as a schedulable resource. TensorFlow inside
 #     # each client actor still sees and uses /GPU:0 directly, because CUDA
 #     # visibility is not gated by Ray's logical resource accounting. If you want
-#     # Ray-managed GPU sharing across the 4 clients instead, add to
+#     # Ray-managed GPU sharing across the 2 clients instead, add to
 #     # configs/config.yaml under `federated:`:
 #     #     client_num_cpus: 1
 #     #     client_num_gpus: 0.25

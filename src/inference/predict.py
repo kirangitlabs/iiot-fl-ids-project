@@ -51,12 +51,61 @@ from src.preprocessing.encode_normalize import (
     apply_categorical_transformer,
     prepare_model_features,
 )
+from src.utils.model_io import load_saved_model
 
 
-#: The persisted federated global model consumed by every user-facing
-#: prediction. Declared once here so the dashboard and this module cannot drift
-#: onto two different checkpoints.
+#: The compatibility re-save of the federated global model, produced for the
+#: pinned Keras 2.15 runtime. It is the preferred checkpoint for every
+#: user-facing prediction. Declared once here so the dashboard, the
+#: explainability script and the evaluation package cannot drift onto
+#: different weights.
 FEDERATED_GLOBAL_MODEL_FILENAME = "federated_global_model_keras215_v2.h5"
+
+#: The original training output written by ``run_federated.py``. Used as a
+#: fallback when the compatibility re-save is absent, so a from-scratch run is
+#: usable without a separate re-save step.
+FEDERATED_TRAINING_OUTPUT_FILENAME = "federated_global_model.h5"
+
+
+def resolve_federated_model_path(
+    config: dict,
+    models_dir: str = None,
+) -> str:
+    """Return the federated checkpoint the user-facing path should load.
+
+    Purpose:
+        ``run_federated.py`` writes ``federated_global_model.h5``, while the
+        shipped installation also contains a Keras-2.15 re-save. Prefer the
+        re-save, but fall back to the training output so a fresh run does not
+        leave the dashboard pointing at a file that was never produced.
+
+    Args:
+        config: The fully merged configuration from ``load_config``.
+        models_dir: Optional override for ``config["paths"]["models_dir"]``.
+
+    Returns:
+        str: The first existing checkpoint path, preferred name first.
+
+    Raises:
+        FileNotFoundError: If neither checkpoint exists.
+    """
+    if models_dir is None:
+        models_dir = config["paths"]["models_dir"]
+
+    for name in (
+        FEDERATED_GLOBAL_MODEL_FILENAME,
+        FEDERATED_TRAINING_OUTPUT_FILENAME,
+    ):
+        candidate = os.path.join(models_dir, name)
+        if os.path.exists(candidate):
+            return candidate
+
+    raise FileNotFoundError(
+        f"No federated global model found in '{models_dir}' (looked for "
+        f"'{FEDERATED_GLOBAL_MODEL_FILENAME}' and "
+        f"'{FEDERATED_TRAINING_OUTPUT_FILENAME}'). Run "
+        f"experiments/run_federated.py first."
+    )
 
 
 class InvalidInputError(ValueError):
@@ -65,6 +114,45 @@ class InvalidInputError(ValueError):
     Carries a message written for the person who uploaded the file, since it is
     surfaced directly in the dashboard rather than in a stack trace.
     """
+
+
+def load_inference_model(config: dict, model_path: str = None):
+    """Load the persisted federated model used by the user-facing path.
+
+    Purpose:
+        Route inference through the same checkpoint loader as evaluation and
+        SHAP, so every read-only consumer handles the mixed Keras checkpoint
+        generations identically. Native Keras loading is still attempted first;
+        the compatibility path only rebuilds the configured architecture when
+        the file was written by a newer Keras than the pinned environment.
+
+    Args:
+        config: The fully merged configuration from ``load_config``.
+        model_path: Optional explicit checkpoint path. Defaults to
+            :func:`resolve_federated_model_path`, which prefers
+            ``FEDERATED_GLOBAL_MODEL_FILENAME`` and falls back to the
+            training output ``FEDERATED_TRAINING_OUTPUT_FILENAME``.
+
+    Returns:
+        tensorflow.keras.Model: The inference model with all trained tensors
+            restored. The rebuild fallback returns a compiled model; callers
+            that need ``evaluate``/``fit`` compile it themselves.
+
+    Raises:
+        FileNotFoundError: If no federated checkpoint exists.
+        src.utils.model_io.CheckpointLoadError: If the checkpoint cannot be
+            loaded faithfully.
+    """
+    if model_path is None:
+        model_path = resolve_federated_model_path(config)
+
+    if not os.path.exists(model_path):
+        raise FileNotFoundError(
+            f"Federated global model not found: '{model_path}'. Run "
+            f"experiments/run_federated.py first."
+        )
+
+    return load_saved_model(model_path, config)
 
 
 def load_inference_artifacts(config: dict) -> dict:

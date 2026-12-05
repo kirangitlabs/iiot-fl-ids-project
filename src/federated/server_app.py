@@ -273,10 +273,10 @@ def subsample_for_server_eval(
 ) -> pandas.DataFrame:
     """Optionally shrink the server-side centralized evaluation split.
 
-    These tensors stay resident for the whole simulation: ~443k test rows x 95
-    features x 4 bytes is roughly 168 MB of float32 held alongside every client
-    actor. ``runtime_profile.server_eval_max_rows`` caps that (50k rows,
-    ~19 MB, in LAPTOP_MODE).
+    These tensors stay resident for the whole simulation: 389,090 test rows x
+    88 features x 4 bytes is roughly 137 MB of float32 held alongside every
+    client actor. ``runtime_profile.server_eval_max_rows`` caps that (50k rows,
+    ~17.6 MB, in LAPTOP_MODE).
 
     The subsample is stratified on ``label`` and drawn with the project seed,
     so the estimate stays representative and reproducible; at 50k rows the
