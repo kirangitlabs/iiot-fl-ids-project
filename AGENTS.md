@@ -2,7 +2,7 @@
 Privacy-preserving federated intrusion detection for simulated Industrial IoT using a lightweight CNN-GRU.
 
 ## Stack
-Python, TensorFlow/Keras, Flower (FedProx), Pandas, NumPy, Scikit-learn, SHAP, Streamlit, Pytest. Dataset: Edge-IIoTset.
+Python, TensorFlow/Keras, Flower (FedAvg; FedProx not yet implemented), Pandas, NumPy, Scikit-learn, SHAP, Streamlit, Pytest. Dataset: Edge-IIoTset.
 
 ## Status
 Unknown until audited. The description above is the goal, not proof that it is built.

@@ -94,6 +94,10 @@ def sample_input(expected_counts: tuple) -> numpy.ndarray:
 def _weight_dataset_paths(path: str, leaf: str) -> list:
     """Return every weights-group dataset whose leaf name equals ``leaf``.
 
+    The returned paths are relative to the file root, so callers can index
+    them directly as ``handle[path]``. ``visititems`` reports names relative
+    to the ``model_weights`` group, so that prefix is added back here.
+
     Layer indices differ between checkpoint generations, so tests locate
     tensors by their role rather than by a hardcoded Keras name such as
     ``conv1d``/``conv1d_1``.
@@ -105,7 +109,7 @@ def _weight_dataset_paths(path: str, leaf: str) -> list:
                 isinstance(obj, h5py.Dataset)
                 and name.rsplit("/", 1)[-1] == leaf
             ):
-                found.append(name)
+                found.append(f"model_weights/{name}")
 
         handle["model_weights"].visititems(_visit)
     return found

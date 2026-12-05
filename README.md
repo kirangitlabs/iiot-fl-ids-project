@@ -153,6 +153,9 @@ re-measured by the evaluation run.
 
 Federated accuracy across rounds (`outputs/results/federated_history.csv`): 0.720 → 0.720
 → 0.720 → 0.814 → 0.886. Round 3 shows a loss spike (1.34) before convergence resumes.
+The `centralized_*` columns in that CSV are the **server-side evaluation of the federated
+global model** on each round, not the centralized baseline; the column names are retained
+from the server's evaluation hook and should not be read as centralized-training metrics.
 
 **Training-log provenance.** The exact training log for the shipped
 2-client × 5-round × 1-local-epoch federated model is **not available** in
@@ -420,7 +423,7 @@ iiot-fl-ids-project/
 pytest tests/ -q
 ```
 
-**196 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
+**207 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
 (including train/test leakage regression tests), `test_partitioning.py`, `test_models.py`
 (layer-by-layer architecture assertions), `test_model_io.py` (native and compatibility
 checkpoint loading, tensor-by-tensor restoration, corrupt/missing/shape-mismatch errors),
