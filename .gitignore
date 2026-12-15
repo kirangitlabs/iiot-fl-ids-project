@@ -1,32 +1,25 @@
-# Virtual Environment
+# Virtual environments
 .venv/
+venv/
 
 # Python cache
 __pycache__/
 *.py[cod]
 
-# Pytest
+# Testing and tooling
 .pytest_cache/
-
-# VS Code
 .vscode/
+.claude/settings.local.json
 
 # Logs
 logs/
 *.log
 
-# Operating System
+# Operating system
 .DS_Store
 Thumbs.db
 
-# Generated outputs
-outputs/
-
-# Processed data
-data/processed/
-# Datasets
+# Local data and generated outputs
 data/raw/
 data/processed/
-
-# Generated outputs
 outputs/
