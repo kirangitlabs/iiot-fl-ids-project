@@ -33,6 +33,10 @@ A 1D convolutional front end followed by a GRU, then dense layers with a softmax
 
 Every layer size comes from `configs/config.yaml`, so the architecture can be changed without touching model code.
 
+![CNN-GRU architecture generated from the built model](docs/model-architecture.png)
+
+The diagram and the matching parameter summary in [docs/model-summary.txt](docs/model-summary.txt) were generated from a model actually built with `build_cnn_gru` against `configs/config.yaml` (example input width 46, 15 output classes, 35,471 parameters). They are build artifacts of the real model definition, not a training result.
+
 ## Federated setup
 
 - 4 clients, 15 rounds, 2 local epochs per round
@@ -170,4 +174,4 @@ The pipeline is implemented end to end for a simulated deployment. Not included:
 
 ## License
 
-Provided for educational and academic purposes.
+MIT. See [LICENSE](LICENSE).
