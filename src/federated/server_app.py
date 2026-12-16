@@ -43,14 +43,26 @@ from flwr.common import parameters_to_ndarrays
 from flwr.server.strategy import FedProx
 
 from src.federated.client_app import client_fn
+from src.models.architectures import build_model, normalize_architecture
 from src.models.cnn_gru import (
-    build_cnn_gru,
     get_model_summary_string,
     save_model_architecture_diagram,
 )
 from src.partitioning.partition_data import partition_iid
 from src.preprocessing.encode_normalize import prepare_model_ready_data
 from src.utils.dataio import read_processed
+from src.utils.run_artifacts import (
+    get_commit_hash,
+    get_versions,
+    sanitize_config,
+    save_test_evaluation,
+    write_run_manifest,
+)
+from src.utils.splits import (
+    compute_balanced_class_weights,
+    load_or_make_train_validation_split,
+    resolve_feature_columns,
+)
 
 
 # Module-level logger only. Modules under src/ never create log files; the five
@@ -307,12 +319,12 @@ def subsample_for_server_eval(
     config: dict,
     logger: logging.Logger,
 ) -> pandas.DataFrame:
-    """Optionally shrink the server-side centralized evaluation split.
+    """Optionally shrink the server-side evaluation split (validation).
 
-    These tensors stay resident for the whole simulation: 389,090 test rows x
-    88 features x 4 bytes is roughly 137 MB of float32 held alongside every
-    client actor. ``runtime_profile.server_eval_max_rows`` caps that (50k rows,
-    ~17.6 MB, in LAPTOP_MODE).
+    These tensors stay resident for the whole simulation: the shared
+    validation split x 88 features x 4 bytes is held alongside every
+    client actor. ``runtime_profile.server_eval_max_rows`` caps that
+    (50k rows, ~17.6 MB, in LAPTOP_MODE).
 
     The subsample is stratified on ``label`` and drawn with the project seed,
     so the estimate stays representative and reproducible; at 50k rows the
@@ -320,12 +332,13 @@ def subsample_for_server_eval(
     absent — the FULL_EXPERIMENT case — the full split is returned unchanged.
 
     Args:
-        test_data: The shared global test split.
+        test_data: The shared validation split (parameter name kept for
+            backwards compatibility with existing call sites).
         config: The loaded config dict.
         logger: Logger used to record whether subsampling occurred.
 
     Returns:
-        pandas.DataFrame: Either ``test_data`` itself or a stratified sample.
+        pandas.DataFrame: Either the split itself or a stratified sample.
     """
     max_rows = (config.get("runtime_profile") or {}).get(
         "server_eval_max_rows", 0
@@ -333,7 +346,7 @@ def subsample_for_server_eval(
 
     if not max_rows or len(test_data) <= max_rows:
         logger.info(
-            "Server-side evaluation uses the FULL shared global test split "
+            "Server-side evaluation uses the FULL shared validation split "
             "(%d rows).",
             len(test_data),
         )
@@ -353,7 +366,7 @@ def subsample_for_server_eval(
     )
     logger.info(
         "Server-side evaluation uses a stratified subsample of the shared "
-        "global test split: %d of %d rows (runtime_profile."
+        "validation split: %d of %d rows (runtime_profile."
         "server_eval_max_rows=%d). Frees roughly %.0f MB for the whole run.",
         len(sampled),
         len(test_data),
@@ -367,34 +380,32 @@ def subsample_for_server_eval(
 
 
 def make_server_side_evaluate_fn(
-
     config: dict,
-    X_test,
-    y_test,
+    X_validation,
+    y_validation,
     num_features: int,
     num_classes: int,
     logger: logging.Logger,
+    architecture: str = "cnn_gru",
 ):
     """Build the server-side centralized evaluation callback.
 
-    Distributed evaluation answers "how does the global model do on each
-    client's local data?"; this hook answers the more authoritative question of
-    how the *aggregated* model scores on the shared global test split, once, on
-    the server, with no per-client weighting artefacts. Both matter, because a
-    divergence between them is the standard symptom of aggregation going wrong
-    (weights averaged in the wrong order, a client returning stale parameters),
-    and with only distributed evaluation that failure is invisible.
+    Phase 3: this hook scores the aggregated model on the SHARED
+    VALIDATION split once per round, on the server, with no per-client
+    weighting artefacts. The test split is never evaluated here; the
+    orchestrator evaluates it exactly once, after the last round.
 
-    The returned closure binds ``X_test``/``y_test`` once, so the test tensors
-    are built a single time for the whole simulation rather than per round.
+    The returned closure binds the validation tensors once, so they are
+    built a single time for the whole simulation rather than per round.
 
     Args:
         config: Loaded config dict; ``training.batch_size`` is read.
-        X_test: Shared global test features, shape ``(n, num_features, 1)``.
-        y_test: Shared global test labels, one-hot, shape ``(n, num_classes)``.
+        X_validation: Shared validation features, ``(n, num_features, 1)``.
+        y_validation: Shared validation labels, one-hot.
         num_features: Feature count for rebuilding the model shell.
         num_classes: Class count for rebuilding the model shell.
-        logger: Logger to record per-round centralized metrics.
+        logger: Logger to record per-round validation metrics.
+        architecture: Architecture of the global model shell.
 
     Returns:
         Callable: A Flower ``evaluate_fn`` with signature
@@ -402,9 +413,10 @@ def make_server_side_evaluate_fn(
             (loss, {"accuracy": acc})``.
     """
     # The model shell is built once and reused across rounds; only the weights
-    # change. Rebuilding a Keras model 15 times would add graph-construction
-    # overhead to every round for no benefit.
-    eval_model = build_cnn_gru(
+    # change. Rebuilding a Keras model every round would add
+    # graph-construction overhead to every round for no benefit.
+    eval_model = build_model(
+        architecture,
         input_shape=(num_features, 1),
         num_classes=num_classes,
         model_config=config["model"],
@@ -415,15 +427,15 @@ def make_server_side_evaluate_fn(
     def evaluate_fn(server_round, parameters_ndarrays, eval_config):
         eval_model.set_weights(parameters_ndarrays)
         loss, accuracy = eval_model.evaluate(
-            X_test, y_test, batch_size=batch_size, verbose=0
+            X_validation, y_validation, batch_size=batch_size, verbose=0
         )
         logger.info(
-            "Round %d — SERVER-SIDE centralized evaluation on the shared "
-            "global test split: loss=%.6f accuracy=%.6f (%d samples)",
+            "Round %d — SERVER-SIDE evaluation on the shared validation "
+            "split: loss=%.6f accuracy=%.6f (%d samples)",
             server_round,
             loss,
             accuracy,
-            len(X_test),
+            len(X_validation),
         )
         return float(loss), {"accuracy": float(accuracy)}
 
@@ -557,19 +569,25 @@ def run_federated_simulation(
     config: dict,
     logger: logging.Logger = None,
     run_dir: str = None,
+    architecture: str = "cnn_gru",
+    evaluate_test: bool = True,
 ) -> None:
     """Run the full federated simulation and persist the global model.
 
-    The single top-level federated orchestrator (SDS Section 14.6): shards the
-    training split via ``partition_iid``, runs ``start_simulation`` for
-    ``federated.num_rounds`` rounds under the pinned ``flwr==1.8.0`` API, times
-    only that call, and persists every federated artifact in SDS Section 9.
+    The single top-level federated orchestrator (SDS Section 14.6): shards
+    the FINAL training rows via ``partition_iid`` (shared validation rows
+    are removed first, so federated training uses exactly the centralized
+    training rows), runs ``start_simulation`` for ``federated.num_rounds``
+    rounds under the pinned ``flwr==1.8.0`` API, times only that call, and
+    persists every federated artifact in SDS Section 9. Each round is
+    evaluated on the shared validation set, never on test; the test split
+    is evaluated exactly once, after the last round.
 
     ``federated_global_model.h5`` is *always* built by converting
-    ``strategy.latest_parameters`` via ``parameters_to_ndarrays`` into a fresh
-    ``build_cnn_gru`` model. A per-client local model is never saved under that
-    filename (SDS Section 14.6 / 22). ``partition_iid`` is applied to training
-    rows exclusively (SDS Section 14.3).
+    ``strategy.latest_parameters`` via ``parameters_to_ndarrays`` into a
+    fresh ``build_model`` model. A per-client local model is never saved
+    under that filename (SDS Section 14.6 / 22). ``partition_iid`` is
+    applied to final training rows exclusively (SDS Section 14.3).
 
     Args:
         config: Fully loaded config dict from ``load_config()``.
@@ -581,6 +599,12 @@ def run_federated_simulation(
             and ``<run_dir>/results`` and an existing model there is never
             overwritten. When omitted, the canonical
             ``paths.models_dir`` / ``paths.results_dir`` are used as before.
+        architecture: Architecture for every client and the global model
+            shell. Only the architecture differs between compared runs.
+        evaluate_test: When ``False``, skip test-tensor preparation and
+            the single post-training test evaluation entirely. Used only
+            for timing-only runs; no test metrics are produced. Defaults
+            to ``True``.
 
     Raises:
         RuntimeError: If ``strategy.latest_parameters`` is still ``None`` after
@@ -600,6 +624,13 @@ def run_federated_simulation(
 
         models_dir, results_dir = resolve_federated_output_dirs(config, run_dir)
 
+        architecture = normalize_architecture(architecture)
+        resolved_run_dir = (
+            run_dir
+            or (config.get("federated") or {}).get("run_dir")
+            or None
+        )
+
         num_clients = config["federated"]["num_clients"]
         num_rounds = config["federated"]["num_rounds"]
         proximal_mu = float(config["federated"].get("proximal_mu", 0.0))
@@ -609,9 +640,10 @@ def run_federated_simulation(
             "Run profile: %s", config.get("run_mode", "FULL_EXPERIMENT")
         )
         logger.info(
-            "Federated config summary — num_clients=%s | num_rounds=%s | "
-            "local_epochs=%s | partition_strategy=%s | batch_size=%s | "
-            "proximal_mu=%s (%s)",
+            "Federated config summary — architecture=%s | num_clients=%s | "
+            "num_rounds=%s | local_epochs=%s | partition_strategy=%s | "
+            "batch_size=%s | proximal_mu=%s (%s)",
+            architecture,
             num_clients,
             num_rounds,
             config["federated"]["local_epochs"],
@@ -651,7 +683,7 @@ def run_federated_simulation(
 
         train_indices = _load_pickle("train_indices.pkl")
         test_indices = _load_pickle("test_indices.pkl")
-        feature_columns = _load_pickle("feature_names.pkl")
+        all_feature_columns = _load_pickle("feature_names.pkl")
         label_encoder = _load_pickle("label_encoder.pkl")
 
         class_mapping_path = os.path.join(artifacts_dir, "class_mapping.json")
@@ -660,70 +692,119 @@ def run_federated_simulation(
 
         # num_classes is always derived, never hardcoded (SDS Section 6).
         num_classes = len(class_mapping)
+        class_names = [
+            class_mapping[str(index)] for index in range(num_classes)
+        ]
+
+        dropped_features = list(
+            (config.get("dataset") or {}).get("drop_features") or []
+        )
+        feature_columns = resolve_feature_columns(
+            all_feature_columns, dropped_features
+        )
         num_features = len(feature_columns)
+
+        # Phase 3 shared split: remove the shared validation rows from
+        # the training split BEFORE partitioning. Clients partition
+        # only the remaining final training rows, so federated training
+        # uses exactly the rows the centralized models train on.
+        final_train_indices, validation_indices = (
+            load_or_make_train_validation_split(
+                df, train_indices, artifacts_dir, config
+            )
+        )
         logger.info(
-            "Artifacts loaded — train=%d rows | test=%d rows | features=%d | "
-            "classes=%d",
+            "Artifacts loaded — source train=%d rows | final train=%d "
+            "rows | validation=%d rows | test=%d rows | features=%d "
+            "(dropped=%s) | classes=%d",
             len(train_indices),
+            len(final_train_indices),
+            len(validation_indices),
             len(test_indices),
             num_features,
+            dropped_features,
             num_classes,
         )
 
-        # ---- Shard the TRAINING split only (sole owner: partition_iid) ---
-        # The shared global test split is never partitioned per client
-        # (SDS Section 14.3).
+        # One balanced class-weight set from the final training labels,
+        # shared by every client (and identical to the centralized runs).
+        shared_class_weight = None
+        if config["training"].get("use_class_weights", False):
+            final_train_labels_int = label_encoder.transform(
+                df.loc[final_train_indices, "label"]
+            )
+            shared_class_weight = compute_balanced_class_weights(
+                final_train_labels_int, num_classes=num_classes
+            )
+            logger.info(
+                "Shared class weights (balanced, final training rows "
+                "only): %s",
+                {
+                    class_names[cls]: round(weight, 4)
+                    for cls, weight in shared_class_weight.items()
+                },
+            )
+
+        # ---- Shard the FINAL TRAINING rows only (sole owner: partition_iid)
+        # Validation rows are never partitioned into training shards and
+        # the test split is never handed to a client (Phase 3).
         client_shards = partition_iid(
-            df.loc[train_indices], num_clients, config["seed"]
+            df.loc[final_train_indices], num_clients, config["seed"]
         )
-        test_data_global = df.loc[test_indices]
+        # Captured now: the laptop-mode memory-release branch deletes
+        # client_shards after the simulation, before the manifest.
+        shard_sizes = [int(len(shard)) for shard in client_shards]
+        validation_data_global = df.loc[validation_indices]
         logger.info(
-            "Partitioned training split into %d IID shards — sizes=%s | "
-            "shared global test split=%d rows",
+            "Partitioned final training rows into %d IID shards — "
+            "sizes=%s | shared validation split=%d rows | test split=%d "
+            "rows (evaluated once, after the last round)",
             len(client_shards),
             [len(shard) for shard in client_shards],
-            len(test_data_global),
+            len(validation_data_global),
+            len(test_indices),
         )
 
         # ---- Bind the client factory's closure inputs --------------------
-        # The shards, the shared test split, and the config are bound once so
-        # Flower's engine only ever supplies `cid`; nothing is re-read from
-        # disk per client (SDS Section 14.5).
+        # The shards, the shared validation split, and the config are
+        # bound once so Flower's engine only ever supplies `cid`; nothing
+        # is re-read from disk per client (SDS Section 14.5).
         client_runtime_config = dict(config)
         client_runtime_config["runtime"] = {
             "feature_columns": feature_columns,
             "label_encoder": label_encoder,
             "num_classes": num_classes,
+            "validation_data": validation_data_global,
+            "class_weight": shared_class_weight,
+            "architecture": architecture,
         }
         # Flower 1.8.0 calls client_fn for EVERY fit/evaluate message, so
-        # without this cache each client's shard is re-split and re-converted
-        # several times per round. Each Ray actor receives its own copy of this
-        # dict, which is why it cannot leak between simulations.
+        # without this cache each client's tensors are re-converted
+        # several times per round. Each Ray actor receives its own copy
+        # of this dict, which is why it cannot leak between simulations.
         client_data_cache: dict = {}
         bound_client_fn = partial(
             client_fn,
             client_shards=client_shards,
-            test_data=test_data_global,
             config=client_runtime_config,
             client_data_cache=client_data_cache,
+            validation_data=validation_data_global,
         )
         logger.info(
-            "Client data cache enabled — each client's split and tensors are "
+            "Client data cache enabled — each client's tensors are "
             "built once per simulation, not once per message."
         )
 
-        # ---- Server-side centralized evaluation --------------------------
+        # ---- Server-side validation evaluation ---------------------------
         # Built once, outside the timed region, so the tensor construction
-        # cost is not attributed to federated training time.
-        #
-        # In LAPTOP_MODE this uses a stratified subsample of the test split,
-        # because these tensors stay resident for the entire simulation and
-        # the full split is ~168 MB of float32. In FULL_EXPERIMENT the split
-        # is returned untouched.
+        # cost is not attributed to federated training time. In
+        # LAPTOP_MODE this uses a stratified subsample of the validation
+        # split, because these tensors stay resident for the entire
+        # simulation. In FULL_EXPERIMENT the split is returned untouched.
         server_eval_data = subsample_for_server_eval(
-            test_data_global, config, logger
+            validation_data_global, config, logger
         )
-        X_test_global, y_test_global = prepare_model_ready_data(
+        X_validation_global, y_validation_global = prepare_model_ready_data(
             server_eval_data,
             server_eval_data.index.values,
             feature_columns,
@@ -733,11 +814,12 @@ def run_federated_simulation(
 
         server_evaluate_fn = make_server_side_evaluate_fn(
             config,
-            X_test_global,
-            y_test_global,
+            X_validation_global,
+            y_validation_global,
             num_features,
             num_classes,
             logger,
+            architecture=architecture,
         )
 
         # ---- Run the simulation (time.time() wraps ONLY this call) -------
@@ -814,7 +896,7 @@ def run_federated_simulation(
             # remaining objects in the parent process and nothing below needs
             # them.
             del client_shards, bound_client_fn, client_data_cache
-            del X_test_global, y_test_global
+            del X_validation_global, y_validation_global
             collected = gc.collect()
             logger.info(
                 "Released client shards and server-side evaluation tensors "
@@ -824,15 +906,16 @@ def run_federated_simulation(
 
 
         # ---- Per-round logging + history CSV -----------------------------
-        # Columns are fixed by SDS Section 14.6:
-        # round, aggregated_loss, aggregated_accuracy.
+        # Columns: round, aggregated_loss, aggregated_accuracy (distributed
+        # client evaluation on the shared validation split), and
+        # validation_loss, validation_accuracy (server-side evaluation on
+        # the same shared validation split). Flower names the server-side
+        # series losses_centralized / metrics_centralized; the values are
+        # validation metrics now, so the CSV says so.
         losses = dict(history.losses_distributed)
         accuracies = dict(history.metrics_distributed.get("accuracy", []))
-        # Server-side centralized metrics, recorded alongside the distributed
-        # ones so a divergence between the two is visible in the CSV rather
-        # than only in the log.
-        central_losses = dict(history.losses_centralized)
-        central_accuracies = dict(
+        validation_losses = dict(history.losses_centralized)
+        validation_accuracies = dict(
             history.metrics_centralized.get("accuracy", [])
         )
         history_rows = []
@@ -844,20 +927,21 @@ def run_federated_simulation(
                     "round": server_round,
                     "aggregated_loss": aggregated_loss,
                     "aggregated_accuracy": aggregated_accuracy,
-                    "centralized_loss": central_losses.get(server_round),
-                    "centralized_accuracy": central_accuracies.get(
+                    "validation_loss": validation_losses.get(server_round),
+                    "validation_accuracy": validation_accuracies.get(
                         server_round
                     ),
                 }
             )
             logger.info(
-                "Round %d — distributed: loss=%.6f accuracy=%.6f | "
-                "centralized: loss=%s accuracy=%s",
+                "Round %d — distributed (validation): loss=%.6f "
+                "accuracy=%.6f | server-side validation: loss=%s "
+                "accuracy=%s",
                 server_round,
                 aggregated_loss,
                 aggregated_accuracy,
-                central_losses.get(server_round),
-                central_accuracies.get(server_round),
+                validation_losses.get(server_round),
+                validation_accuracies.get(server_round),
             )
 
 
@@ -878,7 +962,8 @@ def run_federated_simulation(
             )
 
         aggregated_ndarrays = parameters_to_ndarrays(strategy.latest_parameters)
-        global_model = build_cnn_gru(
+        global_model = build_model(
+            architecture,
             input_shape=(num_features, 1),
             num_classes=num_classes,
             model_config=config["model"],
@@ -937,6 +1022,105 @@ def run_federated_simulation(
             training_time_seconds,
             training_time_path,
         )
+
+        # ---- Single test evaluation, after the last round (Phase 3) -----
+        # The test split was never evaluated during any round. Now that
+        # training is complete and every artifact above is on disk, the
+        # global model is scored on it exactly once.
+        test_metrics = None
+        if not evaluate_test:
+            logger.info(
+                "Timing-only run: post-training test evaluation skipped "
+                "(no test tensors prepared, no metrics.json). All training "
+                "artifacts above are already saved."
+            )
+        else:
+            test_data_global = df.loc[test_indices]
+            X_test_global, y_test_global = prepare_model_ready_data(
+                test_data_global,
+                test_data_global.index.values,
+                feature_columns,
+                label_encoder,
+                num_classes,
+            )
+            if resolved_run_dir:
+                test_metrics = save_test_evaluation(
+                    global_model,
+                    X_test_global,
+                    y_test_global,
+                    class_names=class_names,
+                    results_dir=results_dir,
+                    training_time_seconds=training_time_seconds,
+                    batch_size=config["training"]["batch_size"],
+                )
+                logger.info(
+                    "Saved single test evaluation bundle — loss=%.6f "
+                    "accuracy=%.6f macro-F1=%.6f latency=%.4f ms/sample",
+                    test_metrics["loss"],
+                    test_metrics["accuracy"],
+                    test_metrics["f1_macro"],
+                    test_metrics["prediction_latency_ms_per_sample"],
+                )
+            else:
+                test_loss, test_accuracy = global_model.evaluate(
+                    X_test_global,
+                    y_test_global,
+                    batch_size=config["training"]["batch_size"],
+                    verbose=0,
+                )
+                logger.info(
+                    "Single post-training test evaluation — loss=%.6f "
+                    "accuracy=%.6f (%d samples)",
+                    float(test_loss),
+                    float(test_accuracy),
+                    len(X_test_global),
+                )
+
+        if resolved_run_dir:
+            manifest = {
+                "mode": "federated",
+                "architecture": architecture,
+                "algorithm": (
+                    "FedAvg" if proximal_mu == 0.0 else "FedProx"
+                ),
+                "proximal_mu": float(proximal_mu),
+                "parameter_count": int(global_model.count_params()),
+                "commit_hash": get_commit_hash(),
+                "versions": get_versions(),
+                "config": sanitize_config(config),
+                "num_clients": int(num_clients),
+                "rounds_requested": int(num_rounds),
+                "rounds_completed": int(len(history_df)),
+                "local_epochs": int(config["federated"]["local_epochs"]),
+                "partition_strategy": config["federated"].get(
+                    "partition_strategy", "iid"
+                ),
+                "shard_sizes": shard_sizes,
+                "num_features": num_features,
+                "feature_columns": feature_columns,
+                "dropped_features": dropped_features,
+                "source_train_count": int(len(train_indices)),
+                "final_train_count": int(len(final_train_indices)),
+                "validation_count": int(len(validation_indices)),
+                "test_count": int(len(test_indices)),
+                "class_names": class_names,
+                "class_weight": {
+                    str(cls): float(weight)
+                    for cls, weight in (shared_class_weight or {}).items()
+                },
+                "training_time_seconds": float(training_time_seconds),
+                "test_evaluated": bool(evaluate_test),
+                "timing_only": not evaluate_test,
+                "model_file": global_model_path,
+                "history_file": history_csv_path,
+                "metrics": test_metrics,
+            }
+            manifest_path = write_run_manifest(resolved_run_dir, manifest)
+            logger.info(
+                "Saved run bundle manifest to '%s' (test_evaluated=%s)",
+                manifest_path,
+                bool(evaluate_test),
+            )
 
         logger.info("=== run_federated_simulation complete ===")
 

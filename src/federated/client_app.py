@@ -6,10 +6,12 @@ factory ``flwr==1.8.0``'s ``start_simulation`` calls to build a client from a
 client-ID string. No alternate client class or second factory may exist.
 
 Ownership and reuse rules:
-  - Each client gets its own disjoint training shard from ``partition_iid``
-    plus the **same shared global test split** — never a per-client test
-    partition (SDS Section 14.3, authoritative note).
-  - The local model comes exclusively from ``build_cnn_gru``, and tensors
+  - Each client gets its own disjoint shard of the FINAL training rows
+    (the shared validation rows are removed before partitioning, so
+    federated training uses exactly the centralized training rows) plus
+    the **same shared validation split** for evaluation. The test split
+    is never given to a client (Phase 3).
+  - The local model comes exclusively from ``build_model``, and tensors
     exclusively from ``prepare_model_ready_data`` (SDS Section 22).
   - ``set_global_seed(config["seed"])`` runs before model instantiation,
     because Flower may run clients in separate processes (SDS Section 12).
@@ -43,11 +45,10 @@ import numpy
 import pandas
 import tensorflow
 from flwr.client import NumPyClient
-from sklearn.model_selection import train_test_split
 from sklearn.utils.class_weight import compute_class_weight
 
 
-from src.models.cnn_gru import build_cnn_gru
+from src.models.architectures import build_model
 from src.partitioning.partition_data import partition_iid
 from src.preprocessing.encode_normalize import prepare_model_ready_data
 from src.utils.seed import set_global_seed
@@ -156,6 +157,7 @@ def prepare_client_data(
     client_id: int,
     train_data: pandas.DataFrame,
     config: dict,
+    validation_data: pandas.DataFrame = None,
 ) -> PreparedClientData:
     """Split, convert, and class-weight one client's shard exactly once.
 
@@ -165,49 +167,40 @@ def prepare_client_data(
 
     Args:
         client_id: This virtual client's integer identifier, for logging.
-        train_data: This client's disjoint training shard from ``partition_iid``.
-        config: Orchestrator-supplied config. Reads ``seed``, ``federated``
-            (``client_val_split``), ``training`` (``use_class_weights``), and
-            ``runtime`` (``feature_columns``, ``label_encoder``,
-            ``num_classes``).
+        train_data: This client's disjoint shard of the final training
+            rows. Every row trains: there is no per-client holdout.
+        config: Orchestrator-supplied config. Reads ``training``
+            (``use_class_weights``) and ``runtime``
+            (``feature_columns``, ``label_encoder``, ``num_classes``,
+            optional shared ``validation_data`` and shared
+            ``class_weight``).
+        validation_data: Optional explicit shared validation dataframe.
+            Takes precedence over ``runtime["validation_data"]``.
 
     Returns:
-        PreparedClientData: The split tensors, counts, and class weights.
+        PreparedClientData: The tensors, counts, and class weights.
     """
     runtime_config = config["runtime"]
     feature_columns = runtime_config["feature_columns"]
     label_encoder = runtime_config["label_encoder"]
     num_classes = runtime_config["num_classes"]
 
-    # ---- Local train/validation split of this client's OWN shard -----------
-    # Previously every client evaluated on the identical shared global test
-    # split, which made client-side distributed evaluation degenerate: four
-    # clients returned four copies of the same number, and
-    # weighted_average_eval averaged a constant. Worse, all four then reported
-    # a score on data the server also uses as the final held-out test set, so
-    # the "federated" evaluation signal was neither federated nor held out.
-    #
-    # Each client now holds out a fraction of its own shard as a local
-    # validation split. Distributed evaluation becomes genuinely different
-    # local scores (which is what FedAvg's example-weighted aggregation is
-    # designed for), and the shared global test split is touched exactly once
-    # per round by the server itself.
-    validation_fraction = config["federated"].get("client_val_split", 0.0)
+    # ---- Shared validation set (Phase 3) -----------------------------------
+    # The orchestrator removes the shared stratified validation rows from
+    # the training split BEFORE partitioning, then hands every client
+    # that same validation dataframe. Clients therefore evaluate each
+    # round on identical held-out validation rows, never on the test
+    # split, and no shard row is withheld from training. The fallback
+    # (validation = the shard itself) exists only for direct synthetic
+    # calls in unit tests that build no shared validation set; the
+    # production orchestrator always supplies one.
+    if validation_data is not None:
+        local_validation = validation_data
+    elif runtime_config.get("validation_data") is not None:
+        local_validation = runtime_config["validation_data"]
+    else:
+        local_validation = train_data
     local_train = train_data
-    local_validation = train_data
-    if 0.0 < validation_fraction < 1.0 and len(train_data) > 1:
-        stratify_labels = train_data["label"]
-        # Stratification needs >= 2 rows per class; a small shard may not
-        # satisfy that, in which case fall back to an unstratified split
-        # rather than failing the round.
-        if stratify_labels.value_counts().min() < 2:
-            stratify_labels = None
-        local_train, local_validation = train_test_split(
-            train_data,
-            test_size=validation_fraction,
-            random_state=config["seed"],
-            stratify=stratify_labels,
-        )
 
     # The conversion is a to_numpy + reshape over the whole shard, so it is the
     # dominant cost of client construction and must not repeat per message.
@@ -226,14 +219,21 @@ def prepare_client_data(
         num_classes,
     )
 
-    # ---- Local class weights ----------------------------------------------
-    # Same rationale as the centralized path: without rebalancing, a client
-    # whose shard is ~85% Normal converges to predicting Normal. Weights are
-    # derived from this client's own local training rows only — a client
-    # cannot see any other client's label distribution, which is exactly the
-    # federated privacy constraint.
+    # ---- Shared class weights (Phase 3) ------------------------------------
+    # One balanced set computed by the orchestrator from the FINAL
+    # training labels (all clients' rows together) is injected via
+    # ``runtime["class_weight"]`` and used verbatim, so both federated
+    # runs and every centralized architecture share identical weights.
+    # The local computation below is only a fallback for direct
+    # synthetic calls that supply no shared weights.
     class_weight = None
-    if config["training"].get("use_class_weights", False):
+    shared_class_weight = runtime_config.get("class_weight")
+    if shared_class_weight is not None:
+        class_weight = {
+            int(cls): float(weight)
+            for cls, weight in shared_class_weight.items()
+        }
+    elif config["training"].get("use_class_weights", False):
         y_train_int = numpy.argmax(y_train, axis=1)
         present_classes = numpy.unique(y_train_int)
         if len(present_classes) > 1:
@@ -274,9 +274,10 @@ class FLClient(NumPyClient):
     """Wrap one virtual client's local model and data shard for Flower.
 
     The ``flwr.client.NumPyClient`` implementation used by every simulated
-    client: holds one disjoint training shard plus the shared global test
-    split, builds a local CNN-GRU, and exposes ``get_parameters``, ``fit``,
-    and ``evaluate`` to the simulation engine (SDS Section 14.5).
+    client: holds one disjoint training shard plus the shared validation
+    split, builds a local model via ``build_model``, and exposes
+    ``get_parameters``, ``fit``, and ``evaluate`` to the simulation
+    engine (SDS Section 14.5).
 
     Attributes:
         client_id: This virtual client's integer identifier.
@@ -299,42 +300,54 @@ class FLClient(NumPyClient):
         self,
         client_id: int,
         train_data: pandas.DataFrame,
-        test_data: pandas.DataFrame,
-        config: dict,
+        test_data: pandas.DataFrame = None,
+        config: dict = None,
         prepared_data: PreparedClientData = None,
+        validation_data: pandas.DataFrame = None,
     ) -> None:
         """Create one simulated federated client.
 
         Seeds every random source via ``set_global_seed`` **before** the model
-        is instantiated, then builds the local CNN-GRU.
+        is instantiated, then builds the local model via ``build_model``.
 
         Args:
             client_id: This virtual client's integer identifier (0-based).
-            train_data: This client's disjoint training shard from
-                ``partition_iid``, on the training split only.
-            test_data: The shared global test split, identical for every
-                client — never a per-client partition.
+            train_data: This client's disjoint shard of the final
+                training rows from ``partition_iid``.
+            test_data: Deprecated positional placeholder kept for
+                backwards-compatible call sites. Clients never evaluate
+                on a test split (Phase 3); evaluation uses the shared
+                validation split. Accepted and stored, never scored.
             config: Orchestrator-supplied config. Keys read here: ``seed``,
-                ``model`` and ``training`` (forwarded to ``build_cnn_gru``),
+                ``model`` and ``training`` (forwarded to ``build_model``),
                 and ``runtime`` (``feature_columns``, ``label_encoder``,
-                ``num_classes``).
-            prepared_data: Optional already-prepared split/tensors for this
-                shard, as cached by ``client_fn``. When ``None`` they are built
-                here via ``prepare_client_data``.
+                ``num_classes``, optional ``architecture``,
+                ``validation_data``, ``class_weight``).
+            prepared_data: Optional already-prepared tensors for this
+                shard, as cached by ``client_fn``. When ``None`` they are
+                built here via ``prepare_client_data``.
+            validation_data: Optional explicit shared validation
+                dataframe, forwarded to ``prepare_client_data``.
 
         Raises:
             KeyError: If ``config`` is missing ``seed``, ``model``,
                 ``training``, or any required ``runtime`` entry.
-            ValueError: Propagated from ``build_cnn_gru`` if
+            ValueError: Propagated from ``build_model`` if
                 ``num_classes < 2``.
         """
         self.client_id = client_id
         self.train_data = train_data
         self.test_data = test_data
+        self.validation_data = validation_data
         self.config = config
 
         if prepared_data is None:
-            prepared_data = prepare_client_data(client_id, train_data, config)
+            prepared_data = prepare_client_data(
+                client_id,
+                train_data,
+                config,
+                validation_data=validation_data,
+            )
 
         self.feature_columns = prepared_data.feature_columns
         self.label_encoder = prepared_data.label_encoder
@@ -357,7 +370,13 @@ class FLClient(NumPyClient):
         # the Adam slots reset per round exactly as in the FedAvg baseline.
         set_global_seed(config["seed"])
 
-        self.model = build_cnn_gru(
+        runtime_config = config.get("runtime") or {}
+        self.architecture = runtime_config.get(
+            "architecture",
+            (config.get("training") or {}).get("architecture", "cnn_gru"),
+        )
+        self.model = build_model(
+            self.architecture,
             input_shape=(len(self.feature_columns), 1),
             num_classes=self.num_classes,
             model_config=config["model"],
@@ -555,9 +574,9 @@ class FLClient(NumPyClient):
                 metrics["accuracy"],
             )
 
-            # The example count is the client's LOCAL TRAINING count, which is
-            # FedAvg's aggregation weight. It must exclude the local validation
-            # rows, since those did not contribute a single gradient.
+            # The example count is the client's training count (its whole
+            # shard: Phase 3 has no per-client holdout), which is FedAvg's
+            # aggregation weight.
             return (
                 self.model.get_weights(),
                 self.num_train_examples,
@@ -578,14 +597,13 @@ class FLClient(NumPyClient):
         parameters: list[numpy.ndarray],
         config: dict,
     ) -> tuple[float, int, dict]:
-        """Evaluate the global weights on this client's local validation split.
+        """Evaluate the global weights on the shared validation split.
 
-        Scores the fraction of this client's own shard held out in
-        ``__init__`` (``federated.client_val_split``), so distributed
-        evaluation reports genuinely different local scores — what FedAvg's
-        example-weighted aggregation is designed to combine. The shared global
-        test split is scored once per round by the server itself, so it stays
-        a true held-out set.
+        Every client scores the same shared validation rows each round
+        (Phase 3), so distributed evaluation is directly comparable to
+        the server-side validation evaluation. The test split is never
+        touched by a client; the server evaluates it once, after the
+        last round.
 
         Args:
             parameters: The global model weights sent by the server.
@@ -613,10 +631,9 @@ class FLClient(NumPyClient):
             # the FedAvg one.
             self._set_proximal_mu(0.0)
 
-            # This client's OWN local validation split, cached in __init__.
-            # The shared global test split is deliberately not touched here:
-            # it is evaluated once per round by the server itself, so it stays
-            # a genuine held-out set rather than a per-round training signal.
+            # The shared validation split, cached in __init__. The test
+            # split is deliberately not touched here: it is evaluated
+            # exactly once by the server, after the last round.
             loss, accuracy = self.model.evaluate(
                 self.X_validation,
                 self.y_validation,
@@ -653,35 +670,41 @@ def client_fn(
     cid: str,
     *,
     client_shards: list[pandas.DataFrame],
-    test_data: pandas.DataFrame,
+    test_data: pandas.DataFrame = None,
     config: dict,
     client_data_cache: dict = None,
+    validation_data: pandas.DataFrame = None,
 ):
     """Instantiate the client Flower's simulation engine asks for.
 
     The factory required by ``flwr.simulation.start_simulation``. The
-    orchestrator binds the shards, shared test split, and config once via
-    ``functools.partial``, so Flower only ever supplies ``cid`` and nothing is
-    re-read from disk on any call.
+    orchestrator binds the shards, the shared validation split, and the
+    config once via ``functools.partial``, so Flower only ever supplies
+    ``cid`` and nothing is re-read from disk on any call.
 
     ``client_data_cache`` removes the per-message rebuild: Flower 1.8.0 calls
-    this factory for every fit/evaluate message, and the split + tensor
-    conversion over a client's whole shard is the expensive part of building
-    one. The prepared tensors are stored per client ID and reused for the rest
+    this factory for every fit/evaluate message, and the tensor conversion
+    over a client's whole shard is the expensive part of building one. The
+    prepared tensors are stored per client ID and reused for the rest
     of the simulation; the Keras model is still rebuilt per message, so local
     optimizer state is reset exactly as before.
 
     Args:
         cid: The client ID, which Flower always passes as a string.
-        client_shards: The pre-computed disjoint training shards produced once
-            by ``partition_iid`` on the training split. Bound by the
-            orchestrator (keyword-only, closure-style) — never computed here.
-        test_data: The single shared global test split, identical for every
-            client. Bound by the orchestrator.
-        config: The project config dict, bound by the orchestrator.
+        client_shards: The pre-computed disjoint final-training shards
+            produced once by ``partition_iid``. Bound by the orchestrator
+            (keyword-only, closure-style) — never computed here.
+        test_data: Deprecated placeholder kept for backwards-compatible
+            call sites. Never used for evaluation (Phase 3).
+        config: The project config dict, bound by the orchestrator. Its
+            ``runtime`` block may carry the shared ``validation_data``
+            and ``class_weight``.
         client_data_cache: Optional mutable mapping owned by the orchestrator
             for the duration of one simulation. Each Ray actor receives its own
             copy, so a cache can never leak between simulations or clients.
+        validation_data: The single shared validation split, identical
+            for every client. Bound by the orchestrator; when omitted,
+            ``config["runtime"]["validation_data"]`` is used.
 
     Returns:
         flwr.client.Client: An ``FLClient`` instance converted via
@@ -704,7 +727,10 @@ def client_fn(
         prepared_data = client_data_cache.get(client_id)
         if prepared_data is None:
             prepared_data = prepare_client_data(
-                client_id, client_shards[client_id], config
+                client_id,
+                client_shards[client_id],
+                config,
+                validation_data=validation_data,
             )
             client_data_cache[client_id] = prepared_data
             _logger.debug(
@@ -724,6 +750,7 @@ def client_fn(
         test_data=test_data,
         config=config,
         prepared_data=prepared_data,
+        validation_data=validation_data,
     )
 
     return client.to_client()

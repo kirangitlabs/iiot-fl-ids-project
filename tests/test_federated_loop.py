@@ -120,8 +120,9 @@ def _make_reduced_config() -> dict:
             "min_available_clients": REDUCED_NUM_CLIENTS,
             "min_fit_clients": REDUCED_NUM_CLIENTS,
             "min_evaluate_clients": REDUCED_NUM_CLIENTS,
-            # Each client holds out 20% of its own shard for local evaluation.
-            "client_val_split": 0.2,
+            # Phase 3: no per-client holdout. Direct synthetic calls
+            # without a shared validation set fall back to evaluating on
+            # the shard itself (see prepare_client_data).
         },
 
         "runtime": {
@@ -693,9 +694,9 @@ def test_client_fn_reuses_cached_client_data(
     original_prepare = client_app_module.prepare_client_data
     calls = []
 
-    def _counting_prepare(client_id, train_data, config):
+    def _counting_prepare(client_id, train_data, config, **kwargs):
         calls.append(client_id)
-        return original_prepare(client_id, train_data, config)
+        return original_prepare(client_id, train_data, config, **kwargs)
 
     monkeypatch.setattr(
         client_app_module, "prepare_client_data", _counting_prepare
@@ -732,9 +733,9 @@ def test_client_fn_without_cache_prepares_every_message(
     original_prepare = client_app_module.prepare_client_data
     calls = []
 
-    def _counting_prepare(client_id, train_data, config):
+    def _counting_prepare(client_id, train_data, config, **kwargs):
         calls.append(client_id)
-        return original_prepare(client_id, train_data, config)
+        return original_prepare(client_id, train_data, config, **kwargs)
 
     monkeypatch.setattr(
         client_app_module, "prepare_client_data", _counting_prepare

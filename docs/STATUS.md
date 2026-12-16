@@ -1,6 +1,6 @@
 # Status — SecureNet-IIoT
 
-Last updated: 2026-12-16 (audit cleanup, lint pass, dashboard re-verified; FedProx code with FedAvg artifacts)
+Last updated: 2026-12-16 (Phase 3 experiment plumbing: shared validation split, five architectures, run bundles; FedProx code with FedAvg artifacts)
 Full findings: `docs/AUDIT.md`. Modules and data flow: `docs/ARCHITECTURE.md`.
 Proved/refuted invariants: `docs/INVARIANTS.md`.
 
@@ -17,12 +17,12 @@ Proved/refuted invariants: `docs/INVARIANTS.md`.
 | SHAP | **OK, run** | GradientExplainer on persisted background `(100, 88, 1)` → 15 class arrays + ranked top-5 |
 | Live inference | **OK, run** | Demo CSV: 34/34 scored, 0 invalid, 20/34 exact-class matches |
 | Dashboard | **OK, run headless** | `streamlit.testing.v1.AppTest`: 5 tabs, 0 uncaught exceptions / 0 error widgets / 0 warnings, 16.4 s (2026-12-16) |
-| Tests | **OK** | **227 passed, 0 failed** of 227 |
+| Tests | **OK** | **246 passed, 0 failed** of 246 (227 previous + 19 Phase 3 synthetic) |
 
 ## Reproduce
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest tests/ -q                     # 227 tests; add --basetemp=<writable dir> if %TEMP% is access-denied
+.\.venv\Scripts\python.exe -m pytest tests/ -q                     # 246 tests; add --basetemp=<writable dir> if %TEMP% is access-denied
 .\.venv\Scripts\python.exe experiments\run_federated.py            # full 2x5 run, writes outputs/runs/<timestamp>/
 .\.venv\Scripts\python.exe experiments\run_federated_smoke.py      # 1 round, small sample, ~33 s
 .\.venv\Scripts\python.exe experiments\run_evaluation.py           # ~9 min (563 s measured 2026-12-16), rewrites outputs/results/
@@ -106,6 +106,22 @@ FedProx numbers and not mixing them with the old ones.
 
 ## Housekeeping
 
+- Phase 3 change set applied 2026-12-16 (code and synthetic tests only, no
+  training on real data, not committed). One stratified validation split
+  (20%, seed 42) carved from the existing training indices:
+  `train_final_indices.pkl` 1,245,087 rows + `validation_indices.pkl`
+  311,272 rows; `test_indices.pkl` unchanged (SHA-256 verified before/after).
+  Centralized training passes `validation_data` explicitly; federated
+  clients partition only the final training rows, evaluate each round on
+  the shared validation set, and the test split is evaluated once after the
+  last round. One balanced class-weight set from the final training labels
+  serves all five architectures (ANN 13,327; 1D-CNN 10,511; LSTM 27,151;
+  CNN-LSTM 43,535; CNN-GRU 35,471 params at 88x15) and both federated runs.
+  `experiments/run_experiment.py` is the shared script; runs land in
+  timestamped folders with config, commit, versions, history, model,
+  metrics, per-class report, confusion matrix, training time and latency.
+  `dataset.drop_features` (default empty, all 88) supports one later
+  ablation. Suite: **246 passed** with a project-local basetemp.
 - FedProx change set applied 2026-12-05 (no full training run). Touched:
   `configs/config.yaml` (`federated.proximal_mu`, `federated.run_dir`),
   `src/federated/client_app.py`, `src/federated/server_app.py`,

@@ -7,6 +7,11 @@ paths:
   processed_data_file: "edge_iiotset_processed.parquet"
 
   artifacts_dir: "outputs/artifacts"
+  # Phase 3: the stratified validation split carved out of the existing
+  # training indices (seed 42). Generated once by
+  # experiments/make_validation_split.py; test_indices.pkl is unchanged.
+  train_final_indices_file: "train_final_indices.pkl"
+  validation_indices_file: "validation_indices.pkl"
   models_dir: "outputs/models"
   results_dir: "outputs/results"
   shap_plots_dir: "outputs/shap_plots"
@@ -20,6 +25,20 @@ dataset:
   derived_binary_column: "binary_label" # created by create_labels from raw_binary_column
   normal_class_value: "Normal"          # exact string match used to derive binary_label == 0
   test_size: 0.2
+  # Phase 3 validation split: 20% of the existing TRAINING rows, stratified
+  # by label, seed 42. 0.2 matches the fractions both training paths used
+  # before Phase 3 (centralized Keras-internal split and the per-client
+  # holdout), so the final training rows are 80% of the old training split
+  # and the shared validation rows are the other 20%. The rarest class
+  # (Fingerprinting, ~680 training rows) still leaves ~136 validation rows,
+  # which is enough for a stable per-class estimate. Test rows are not
+  # part of this split and test_indices.pkl is unchanged.
+  validation_fraction: 0.2
+  validation_seed: 42
+  # Phase 3 ablation switch: feature names to drop for ONE later CNN-GRU
+  # ablation run. Empty (the default) uses all 88 features. Unknown names
+  # fail loudly at training time (src.utils.splits.resolve_feature_columns).
+  drop_features: []
   drop_columns:
     - "ip.src_host"
     - "ip.dst_host"
@@ -67,6 +86,9 @@ model:
   pool_size: 2
   gru_units: 64
   gru_return_sequences: false
+  # LSTM encoder width (Phase 3 architecture comparison). Kept equal to
+  # gru_units so LSTM/CNN-LSTM differ from CNN-GRU only in the cell type.
+  lstm_units: 64
   dropout_rate: 0.3
   dense_units: 128
   dense_activation: "relu"
@@ -78,7 +100,11 @@ training:
   loss: "categorical_crossentropy"
   batch_size: 128
   centralized_epochs: 10
-  validation_split: 0.2
+  # Phase 3: centralized training passes validation_data=(X_val, y_val)
+  # explicitly, built from the shared saved validation indices
+  # (dataset.validation_fraction / validation_seed above). There is no
+  # Keras-internal validation fraction any more, so the centralized and
+  # federated runs validate on identical rows.
   early_stopping_patience: 3
   early_stopping_monitor: "val_loss"
   # Edge-IIoTset is extremely imbalanced: after de-duplication the processed
@@ -110,12 +136,13 @@ federated:
   # refuses to reuse a folder that already holds a federated model. Leave
   # empty to keep the documented production artifact layout.
   run_dir: ""
-  # Fraction of each client's own shard held out as a LOCAL validation split.
-  # FLClient.evaluate reports on this local split, so weighted_average_eval
-  # aggregates two genuinely different numbers instead of two copies of the
-  # same global-test-set score. The global test set is evaluated once per round
-  # by the server itself (server-side central evaluation).
-  client_val_split: 0.2
+  # Phase 3: there is no per-client holdout any more. The shared
+  # stratified validation rows (dataset.validation_fraction) are removed
+  # from the training split BEFORE partitioning, so every client trains
+  # on the same final training rows the centralized models train on.
+  # Each round is evaluated on that shared validation set (client
+  # evaluate + server-side evaluate), never on the test split. The test
+  # split is evaluated exactly once, after the last round.
 
 
 explainability:

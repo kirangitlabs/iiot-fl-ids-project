@@ -199,6 +199,27 @@ def _write_sample_dataset(
     with open(os.path.join(sample_dir, "test_indices.pkl"), "wb") as handle:
         pickle.dump(mini_test_indices, handle)
 
+    # Phase 3 shared split for the mini dataset, same helper and config
+    # fraction/seed as production (validation rows are removed from the
+    # mini training rows before partitioning).
+    from src.utils.splits import make_stratified_validation_split
+
+    dataset_config = config.get("dataset") or {}
+    mini_final, mini_validation = make_stratified_validation_split(
+        mini_train_indices,
+        mini_frame.loc[mini_train_indices, "label"].to_numpy(),
+        float(dataset_config.get("validation_fraction", 0.2)),
+        int(dataset_config.get("validation_seed", config["seed"])),
+    )
+    with open(
+        os.path.join(sample_dir, "train_final_indices.pkl"), "wb"
+    ) as handle:
+        pickle.dump(mini_final, handle)
+    with open(
+        os.path.join(sample_dir, "validation_indices.pkl"), "wb"
+    ) as handle:
+        pickle.dump(mini_validation, handle)
+
     # The fitted preprocessing must be the production one: re-fitting an
     # encoder on 3k rows would make this a different pipeline, not a smoke run
     # of the real one.
@@ -214,6 +235,8 @@ def _write_sample_dataset(
 
     return {
         "train_rows": int(len(train_sample)),
+        "final_train_rows": int(len(mini_final)),
+        "validation_rows": int(len(mini_validation)),
         "test_rows": int(len(test_sample)),
         "train_classes": int(train_sample["label"].nunique()),
         "test_classes": int(test_sample["label"].nunique()),
@@ -289,7 +312,7 @@ def main(argv: list = None) -> dict:
     )
 
     # Only the sampling inputs change. Architecture, batch size, loss, class
-    # weighting, and client validation split stay at production values.
+    # weighting, and the shared validation split stay at production values.
     smoke_config = copy.deepcopy(config)
     smoke_config["paths"]["processed_data_dir"] = sample_dir
     smoke_config["paths"]["processed_data_file"] = (

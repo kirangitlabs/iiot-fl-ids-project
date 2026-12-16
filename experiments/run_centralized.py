@@ -10,12 +10,18 @@ Orchestration script that:
 
 Usage:
     python experiments/run_centralized.py
+    python experiments/run_centralized.py --architecture ann --run-dir outputs/runs/my_run
+
+Without ``--run-dir`` the canonical outputs/models + outputs/results
+layout is used, exactly as before. ``experiments/run_experiment.py`` is
+the shared Phase 3 script that always writes a timestamped run bundle.
 
 Dependencies:
     src.utils.config_loader, src.utils.seed, src.utils.logger,
     src.centralized.train_baseline.
 """
 
+import argparse
 import os
 import sys
 import time
@@ -23,14 +29,31 @@ import time
 # Ensure project root is on the path regardless of invocation style
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src.models.architectures import ARCHITECTURES
 from src.utils.config_loader import load_config
 from src.utils.seed import set_global_seed
 from src.utils.logger import get_logger
 from src.centralized.train_baseline import train_centralized_model
 
 
-def main() -> None:
+def main(argv=None) -> None:
     """Entry point: seed, load config, run centralized training."""
+    parser = argparse.ArgumentParser(
+        description="Run centralized training for one architecture."
+    )
+    parser.add_argument(
+        "--architecture",
+        choices=list(ARCHITECTURES),
+        default="cnn_gru",
+        help="Architecture to train (default: cnn_gru).",
+    )
+    parser.add_argument(
+        "--run-dir",
+        default=None,
+        help="Timestamped run folder for the full run bundle.",
+    )
+    args = parser.parse_args(argv)
+
     config = load_config("configs/config.yaml")
 
     # Step 0: Set global seed — must be first executable statement (SDS §12)
@@ -40,11 +63,20 @@ def main() -> None:
     script_start = time.time()
 
     logger.info(
-        "experiments/run_centralized.py started — seed=%s", config["seed"]
+        "experiments/run_centralized.py started — seed=%s | "
+        "architecture=%s | run_dir=%s",
+        config["seed"],
+        args.architecture,
+        args.run_dir or "canonical",
     )
 
     try:
-        train_centralized_model(config, logger)
+        train_centralized_model(
+            config,
+            logger,
+            architecture=args.architecture,
+            run_dir=args.run_dir,
+        )
     except Exception:
         logger.error(
             "run_centralized.py failed — full traceback:", exc_info=True

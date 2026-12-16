@@ -44,6 +44,7 @@ from datetime import datetime
 # Ensure project root is on the path regardless of invocation style
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src.models.architectures import ARCHITECTURES
 from src.utils.config_loader import load_config
 from src.utils.seed import set_global_seed
 from src.utils.logger import get_logger
@@ -117,6 +118,12 @@ def main(argv: list = None) -> None:
             "of a run folder. This OVERWRITES the shipped federated artifacts."
         ),
     )
+    parser.add_argument(
+        "--architecture",
+        choices=list(ARCHITECTURES),
+        default="cnn_gru",
+        help="Architecture for clients and global model (default: cnn_gru).",
+    )
     args = parser.parse_args(argv)
 
     config = load_config("configs/config.yaml")
@@ -154,7 +161,9 @@ def main(argv: list = None) -> None:
     )
 
     try:
-        run_federated_simulation(config, logger, run_dir=run_dir)
+        run_federated_simulation(
+            config, logger, run_dir=run_dir, architecture=args.architecture
+        )
     except Exception:
         logger.error(
             "run_federated.py failed — full traceback:", exc_info=True
