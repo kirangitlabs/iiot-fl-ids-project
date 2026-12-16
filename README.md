@@ -33,7 +33,7 @@ the executed configuration differs from it, the executed values are stated here.
 | Preprocessing | `src/preprocessing/` | Loads the raw CSV, drops identifier and leakage-prone columns, derives multi-class and binary labels, removes exact duplicate rows, splits train/test once (stratified), fits encoders and the scaler on the **training partition only**, then transforms the full dataset. |
 | Partitioning | `src/partitioning/` | Shards the training split IID across virtual clients using a local `RandomState(seed)`. |
 | Centralized baseline | `src/centralized/` | Trains the CNN-GRU on the full training split with balanced class weights, early stopping, and best-weight checkpointing. |
-| Federated simulation | `src/federated/` | Runs Flower + FedAvg over Ray. `SavingFedAvg` captures the aggregated global parameters from the strategy, not from any single client. |
+| Federated simulation | `src/federated/` | Runs Flower + FedProx over Ray (`federated.proximal_mu`, default `0.01`; `0.0` is exactly FedAvg). `SavingFedProx` captures the aggregated global parameters from the strategy, not from any single client. |
 | Evaluation | `src/evaluation/` | Scores both models on the identical test set; writes the comparison table, confusion matrices, classification reports, convergence and training-curve plots, and a model-size table. |
 | Explainability | `src/explainability/` | SHAP `GradientExplainer` over a persisted background sample; global summary and bar plots, plus a single-prediction entry point for the dashboard. |
 | Inference | `src/inference/predict.py` | Read-only user-facing path: uploaded CSV → persisted artifacts → federated global model → class, confidence, Normal/Attack. Fits nothing and writes nothing. |
@@ -318,7 +318,7 @@ From the project root. Each script seeds first, then writes one timestamped log 
 ```bash
 python experiments/run_preprocessing.py   # 1. encode, scale, split, persist artifacts
 python experiments/run_centralized.py     # 2. centralized baseline
-python experiments/run_federated.py       # 3. federated simulation (Flower + FedAvg)
+python experiments/run_federated.py       # 3. federated simulation (Flower + FedProx; --mu 0.0 = FedAvg)
 python experiments/run_evaluation.py      # 4. compare both on the shared test set
 python experiments/run_explainability.py  # 5. SHAP global explanations
 streamlit run dashboard/app.py            # 6. dashboard (read-only)
@@ -385,19 +385,19 @@ iiot-fl-ids-project/
 ├── configs/          config.yaml (FULL_EXPERIMENT), config_laptop.yaml (LAPTOP_MODE)
 ├── data/             raw/ (user-supplied), processed/ (generated)
 ├── logs/             one timestamped log per script run
-├── outputs/          artifacts/, models/, results/, shap_plots/
+├── outputs/          artifacts/, models/, results/, shap_plots/, runs/ (isolated run dirs), archive/ (baseline snapshot)
 ├── src/
 │   ├── utils/        config_loader, logger, seed, dataio, model_io
 │   ├── preprocessing/ load_dataset, encode_normalize
 │   ├── partitioning/ partition_data (IID sharding)
 │   ├── models/       cnn_gru (the only model builder)
 │   ├── centralized/  train_baseline
-│   ├── federated/    client_app, server_app (SavingFedAvg)
+│   ├── federated/    client_app, server_app (SavingFedProx)
 │   ├── evaluation/   metrics, compare_fl_vs_centralized
 │   ├── explainability/ shap_utils
 │   └── inference/    predict (read-only user-facing path)
 ├── dashboard/app.py  5-tab read-only Streamlit app
-├── experiments/      5 orchestration entry points
+├── experiments/      6 orchestration entry points (incl. run_federated_smoke)
 ├── tests/             9 pytest modules
 └── project-docs/     SDS, AI Coding Contract, phase prompts, historical compliance audit
 ```
@@ -423,7 +423,7 @@ iiot-fl-ids-project/
 pytest tests/ -q
 ```
 
-**207 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
+**227 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
 (including train/test leakage regression tests), `test_partitioning.py`, `test_models.py`
 (layer-by-layer architecture assertions), `test_model_io.py` (native and compatibility
 checkpoint loading, tensor-by-tensor restoration, corrupt/missing/shape-mismatch errors),

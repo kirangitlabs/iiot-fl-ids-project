@@ -1,0 +1,7 @@
+# Project tool configuration.
+# No [build-system]/[project] table on purpose: this repo is run from the
+# checkout (imports are plain `src.*`, `dashboard.*`), not installed as a
+# package, so there is nothing for a build backend to package.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

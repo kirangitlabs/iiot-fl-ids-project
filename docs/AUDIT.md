@@ -39,7 +39,18 @@ Auditor's rule: a stage is marked **Working** only if it was executed successful
 
 ### HIGH
 
-**H1 — The federated strategy is plain FedAvg; `AGENTS.md` claims FedProx.**
+**H1 - The federated strategy is plain FedAvg; `AGENTS.md` claims FedProx. - RESOLVED in the working tree.**
+
+Resolution (option b, 2026-12-05): `configs/config.yaml` gained `federated.proximal_mu: 0.01`;
+`FLClient.fit()` captures the round's received global weights and adds
+`(mu/2)·Σ‖w − w_global‖²` to the loss through `model.add_loss`; `SavingFedProx` extends
+`flwr.server.strategy.FedProx` and keeps the `latest_parameters` capture. `mu = 0` is
+asserted bit-identical to the previous FedAvg update on all 9 weight tensors, and Flower's
+`configure_fit` is asserted to stamp `proximal_mu` into every `FitIns`. Suite: 227 passed.
+The shipped `outputs/` artifacts were **not** regenerated, so no FedProx number exists yet —
+see `docs/STATUS.md`.
+
+The finding below is kept as the record of what was wrong.
 
 `AGENTS.md` line 5 states the stack is "Flower (FedProx)". The code contains no proximal term anywhere:
 
@@ -57,7 +68,12 @@ Fix (choose one, do not do both silently): (a) correct `AGENTS.md` to "Flower (F
 
 ---
 
-**H2 — The test-suite claim is false: 207 collected, 2 failing, not "196 tests, all passing".**
+**H2 — The test-suite claim was false: 207 collected, 2 failing, not "196 tests, all passing". — RESOLVED in the working tree.**
+
+Verified again after the fix: `207 passed, 17 warnings in 112.49s` (2026-12-05 13:45).
+The helper now returns `model_weights/`-prefixed paths, `README.md` says 207, and
+`tests/test_model_io.py` is 17/17. The finding below is kept as the record of what was
+wrong and why the production loader was never at fault.
 
 Command and result:
 
@@ -142,6 +158,37 @@ This is a real portability limit, not a crash in the supported workflow (all doc
 | `outputs/artifacts/test_indices.pkl` | 3,112,882 B |
 
 `.git` is 350.27 MiB (loose objects; `size-pack: 0`). The tracked parquet is the 1.9M × 89 processed frame that a fresh clone would otherwise have to regenerate — a deliberate "ready-to-run artifacts" choice (commits `3a9cd0e`, `6959721`), but it contradicts `.gitignore` and makes the clone heavy. Decide and document one policy.
+
+**M6 — `Model_Size_MB` in `comparison_table.csv` compares a checkpoint with Adam state to one without.**
+
+Both models hold the same 9 weight datasets, byte-for-byte `141,884 B`, and both report
+35,471 parameters. The reported sizes differ by 2.66×:
+
+| File | Weights | Adam datasets | Adam bytes | File |
+|---|---|---|---|---|
+| `centralized_best_model.h5` | 141,884 B | 20 | 283,780 B | 467,216 B → 0.4456 MB |
+| `federated_global_model.h5` | 141,884 B | 2 | 12 B | 175,608 B → 0.1675 MB |
+
+The federated checkpoint was serialized before any optimizer slot was populated, so its
+`optimizer_weights` group is empty. A reader concludes "the federated model is 2.7×
+smaller"; the truth is "one save call happened before the optimizer state existed."
+Fix: either strip optimizer state from both before measuring, or rename the column
+`Serialized_Size_MB` and add a weight-only column.
+
+**M7 — Three of 55 config keys are never read, and one of them documents the wrong behaviour.**
+
+Repo-wide search of `src/`, `dashboard/` and `experiments/` for each leaf key:
+
+| Unused key | Reality |
+|---|---|
+| `dataset.derived_label_column` | `"label"` is a literal in `load_dataset.py:125` |
+| `dataset.derived_binary_column` | `"binary_label"` is a literal in `load_dataset.py:127` |
+| `dataset.high_cardinality_strategy` | frequency encoding is unconditional in `fit_categorical_transformer` |
+
+`derived_binary_column`'s comment claims derivation from `raw_binary_column`; the code
+derives it from `target_column` (L4). Two inert keys plus one wrong comment is how a
+config file becomes decorative. Fix: either wire the keys through or delete them, and
+add the one-line test in `docs/INVARIANTS.md` §13.7 that would have caught it.
 
 ### LOW
 

@@ -2,7 +2,8 @@
 
 Every invariant below is stated as a closed proposition over the *shipped artifacts*
 (not the intent in a docstring), then either proved from the data or refuted with a
-minimal reproduction. Evidence was collected on 2026-12-05 against commit `6a30311`.
+minimal reproduction. Evidence was collected on 2026-12-05 against commit `6a30311`;
+INV-19, INV-23 and the config-key count were re-checked on the FedProx working tree.
 
 Status legend: **PROVED** = held on the real artifacts; **COUNTEREXAMPLE** = false as
 stated, with the smallest failing case; **PARTIAL** = true only under a narrower reading.
@@ -35,11 +36,11 @@ Probe scripts live outside the repository
 | INV-16 | Prediction fields agree with the probability matrix | **PROVED** | argmax, max, Normal↔status all match |
 | INV-17 | Dashboard never trains, partitions or preprocesses | **PROVED** (static) | 0 call sites in `dashboard/app.py` |
 | INV-18 | Inference never fits a transform and never persists | **PROVED** (static) | 0 hits for `.fit(`, `to_csv`, `pickle.dump`, `write_processed` |
-| INV-19 | Every config key is consumed by code | **COUNTEREXAMPLE** | 3 of 55 leaf keys never read |
+| INV-19 | Every config key is consumed by code | **COUNTEREXAMPLE** | 3 of 57 leaf keys never read (`derived_label_column`, `derived_binary_column`, `high_cardinality_strategy`); the two FedProx keys added later are both read |
 | INV-20 | `Model_Size_MB` measures the model | **COUNTEREXAMPLE** | same weights; 283,780 B of Adam state present in one file only |
 | INV-21 | De-duplication guarantees no cross-split duplicate | **PARTIAL** | true at byte level, false after encoding (INV-8) |
 | INV-22 | No hardcoded absolute paths or secrets | **PROVED** | repo-wide grep, `pip check` clean |
-| INV-23 | The federated strategy applies a FedProx proximal term | **COUNTEREXAMPLE** | plain `FedAvg` subclass, no `proximal_mu` |
+| INV-23 | The federated strategy applies a FedProx proximal term | **PROVED** (code) | `SavingFedProx(FedProx)` + `proximal_mu` in config + `(mu/2)‖w−w_global‖²` in `FLClient.fit`; `mu=0` bit-identical to FedAvg in tests. The shipped 5-round artifact still predates this change |
 
 ---
 
@@ -216,13 +217,30 @@ Deployment-relevant reading: the federated artifact really is 0.17 MB on disk an
 the same 35,471 parameters — but a like-for-like weight-only comparison is 141,884 B for
 both.
 
-## 11. The strategy is FedProx — **refuted** (INV-23)
+## 11. The strategy is FedProx — **proved in code, not yet in the shipped artifact** (INV-23)
 
-Covered in `docs/AUDIT.md` H1. Structurally: `SavingFedAvg` extends
-`flwr.server.strategy.FedAvg`, `get_strategy()` passes no `proximal_mu`, `FLClient.fit()`
-has no proximal term, `configs/config.yaml` has no `proximal_mu`, and a repo-wide search
-for `proximal` in `*.py` returns zero matches. The invariant "this system implements
-FedProx" is false; `AGENTS.md` is the only document asserting it.
+Originally refuted (`docs/AUDIT.md` H1): `SavingFedAvg` extended
+`flwr.server.strategy.FedAvg`, `get_strategy()` passed no `proximal_mu`, `FLClient.fit()`
+had no proximal term, `configs/config.yaml` had no `proximal_mu`, and a repo-wide search
+for `proximal` in `*.py` returned zero matches.
+
+Now implemented and proved at the unit level:
+
+| Element | Where | Evidence |
+|---|---|---|
+| `SavingFedProx(FedProx)` with the parameter capture kept | `src/federated/server_app.py` | `isinstance(strategy, FedProx)`; `SavingFedAvg` is an alias |
+| `proximal_mu` reaches the strategy | `federated.proximal_mu` → `get_strategy()` | missing key → `0.0`; negative → `ValueError` |
+| Server stamps `proximal_mu` into every `FitIns` | `FedProx.configure_fit` (inherited) | stub client manager: every `FitIns.config["proximal_mu"] == 0.125` |
+| Client adds `(mu/2)·Σ‖w−w_global‖²` to the training loss | `FLClient.__init__` / `fit` via `model.add_loss` | `mu=40` moves weights strictly closer to the received global weights than `mu=0` |
+| `mu=0` is exactly FedAvg | `FLClient.fit` | `array_equal` on all 9 tensors against a fresh model fitted without the penalty |
+| Evaluation loss excludes the penalty | `FLClient.evaluate` (mu pinned to 0) | matches a penalty-free `model.evaluate` to 1e-6 |
+| Aggregation is unchanged | `FedProx.aggregate_fit` → `FedAvg.aggregate_fit` | INV-13 still holds: exact example-weighted mean |
+
+Scope limit: the shipped `federated_global_model.h5` / `federated_history.csv` predate this
+change and were produced under FedAvg. Until `experiments/run_federated.py` is re-run, no
+production number demonstrates FedProx. The 1-round smoke run
+(`experiments/run_federated_smoke.py`, `outputs/runs/fedprox_smoke_20261205_140248_mu0.01/`)
+only proves the path executes; its metrics are not results.
 
 ---
 
@@ -232,6 +250,7 @@ FedProx" is false; `AGENTS.md` is the only document asserting it.
 |---|---|
 | "Re-running preprocessing reproduces the shipped parquet" | not re-run (37 s per log, but would overwrite tracked artifacts); every *derived* artifact is consistent with the parquet, which is weaker than bit-reproducibility |
 | "The shipped federated model is the product of the shipped 2-client/5-round config" | no matching log exists (`docs/AUDIT.md` M1) |
+| "The shipped federated artifacts were produced by the FedProx code path" | they predate it; both `federated_global_model.h5` and `federated_history.csv` are FedAvg outputs, and no full FedProx run has been done |
 | "Training is deterministic end-to-end" | only initialization is proven identical; cuDNN/oneDNN reduction order and Ray actor scheduling are not bit-deterministic |
 | "Per-round wall-clock is bounded by X" | no profiler trace of the federated run, only total time and per-round log timestamps |
 

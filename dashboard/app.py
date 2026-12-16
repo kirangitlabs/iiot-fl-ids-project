@@ -1201,7 +1201,6 @@ def render_live_prediction_tab(config: dict) -> None:
             return
 
         model_path = resolve_federated_model_path(config, models_dir)
-        model = _load_model(model_path)
 
         # Cached on the uploaded bytes, so choosing a row to explain re-runs
         # the SHAP step only — not the prediction over the whole file.

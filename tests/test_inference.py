@@ -236,6 +236,7 @@ class TestValidateUploadedDataframe:
     ):
         """One bad row costs one row, not the whole upload."""
         dirty = raw_training_frame.copy()
+        dirty["frame.len"] = dirty["frame.len"].astype(object)
         dirty.loc[2, "frame.len"] = "not-a-number"
 
         valid, report = validate_uploaded_dataframe(dirty, artifacts)
@@ -422,6 +423,7 @@ class TestPredictDataframe:
     def test_row_numbers_skip_dropped_rows(self, raw_training_frame, artifacts):
         """Result row numbers point at the surviving lines of the upload."""
         dirty = raw_training_frame.copy()
+        dirty["frame.len"] = dirty["frame.len"].astype(object)
         dirty.loc[1, "frame.len"] = "bad"
 
         model = _StubModel([[0.1, 0.8, 0.1]] * len(dirty))

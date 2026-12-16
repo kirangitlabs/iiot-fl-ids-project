@@ -58,9 +58,13 @@ import json
 import logging
 import os
 import pickle
+from typing import TYPE_CHECKING
 
 import h5py
 import numpy as np
+
+if TYPE_CHECKING:  # pragma: no cover - typing only, never imported at runtime
+    import tensorflow
 
 
 #: Weight tensors we know how to map. ``_weight_kind`` compares the whole leaf

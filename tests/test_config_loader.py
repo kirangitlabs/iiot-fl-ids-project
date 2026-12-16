@@ -47,6 +47,22 @@ def test_load_valid_config_seed_is_42():
     assert config["seed"] == 42
 
 
+def test_load_valid_config_declares_proximal_mu():
+    """The production config must expose the FedProx coefficient it runs with.
+
+    Guards against the pre-FedProx state documented in docs/INVARIANTS.md
+    INV-23, where the config had no ``proximal_mu`` and the strategy could not
+    be FedProx.
+    """
+    config = load_config("configs/config.yaml")
+    assert "proximal_mu" in config["federated"]
+    assert isinstance(config["federated"]["proximal_mu"], float)
+    assert config["federated"]["proximal_mu"] >= 0.0
+    # The optional isolated-output key is consumed by
+    # server_app.resolve_federated_output_dirs.
+    assert "run_dir" in config["federated"]
+
+
 # ---------------------------------------------------------------------------
 # Case 2 — FileNotFoundError on a non-existent path
 # ---------------------------------------------------------------------------

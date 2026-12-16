@@ -4,10 +4,16 @@ Owns the project's single federated aggregation strategy and its two distinct
 metrics-aggregation functions (SDS Section 14.6).
 
 Ownership and reuse rules:
-  - ``SavingFedAvg`` is the **sole** strategy class. A stock
-    ``flwr.server.strategy.FedAvg`` must never be used in production, because
-    it does not expose the final round's aggregated parameters after the
-    simulation ends.
+  - ``SavingFedProx`` is the **sole** strategy class. It extends
+    ``flwr.server.strategy.FedProx`` (which itself extends ``FedAvg``) and adds
+    the one behaviour Flower does not provide: capturing the final round's
+    aggregated parameters so the global model can be rebuilt after the
+    simulation ends. A stock ``FedAvg`` must never be used in production.
+  - ``proximal_mu`` is passed to the strategy from
+    ``config["federated"]["proximal_mu"]``. ``FedProx.configure_fit`` stamps it
+    into every ``FitIns``, so the client's penalty and the server's coefficient
+    cannot diverge. ``proximal_mu = 0`` therefore reduces the whole system to
+    FedAvg exactly.
   - ``weighted_average_fit`` and ``weighted_average_eval`` are **two distinct
     functions** and must never be collapsed or swapped. Fit reads both ``loss``
     and ``accuracy`` (the keys ``FLClient.fit`` returns); eval reads only
@@ -18,7 +24,7 @@ Ownership and reuse rules:
 
 ``run_federated_simulation`` is the single top-level federated orchestrator: it
 shards the training split via ``partition_iid``, runs the simulation, and
-rebuilds the global model from ``SavingFedAvg.latest_parameters`` — never from
+rebuilds the global model from ``SavingFedProx.latest_parameters`` — never from
 a per-client local model.
 """
 
@@ -34,7 +40,7 @@ from functools import partial
 import flwr
 import pandas
 from flwr.common import parameters_to_ndarrays
-from flwr.server.strategy import FedAvg
+from flwr.server.strategy import FedProx
 
 from src.federated.client_app import client_fn
 from src.models.cnn_gru import (
@@ -53,45 +59,67 @@ from src.utils.dataio import read_processed
 _logger = logging.getLogger(__name__)
 
 __all__ = [
+    "SavingFedProx",
     "SavingFedAvg",
     "get_strategy",
     "weighted_average_fit",
     "weighted_average_eval",
+    "resolve_federated_output_dirs",
     "run_federated_simulation",
 ]
 
 
-class SavingFedAvg(FedAvg):
-    """A ``FedAvg`` subclass that retains the latest aggregated parameters.
+class SavingFedProx(FedProx):
+    """A ``FedProx`` subclass that retains the latest aggregated parameters.
 
-    Neither ``start_simulation``'s return value nor a stock ``FedAvg`` exposes
+    Neither ``start_simulation``'s return value nor a stock strategy exposes
     the final round's aggregated global parameters once the simulation ends.
     This subclass captures them on every successful aggregation so the
     federated global model can be rebuilt from ``latest_parameters``
     (SDS Section 14.6). It is the project's only strategy class.
 
+    FedProx adds no aggregation behaviour of its own: ``aggregate_fit`` is
+    inherited unchanged from ``FedAvg`` (example-weighted mean), and the
+    algorithm difference lives in the client's proximal loss plus the
+    ``proximal_mu`` field Flower sends in every ``FitIns``.
+
     Attributes:
+        proximal_mu: The FedProx coefficient forwarded to clients on every fit
+            configuration. ``0.0`` makes the run equivalent to FedAvg.
         latest_parameters: The most recently aggregated global parameters as a
             ``flwr.common.Parameters`` object, or ``None`` before the first
             successful ``aggregate_fit`` call.
     """
 
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args, proximal_mu: float = 0.0, **kwargs) -> None:
         """Initialize the strategy and the parameter-capture slot.
 
         Args:
-            *args: Positional arguments forwarded verbatim to ``FedAvg``.
-            **kwargs: Keyword arguments forwarded verbatim to ``FedAvg``.
+            *args: Positional arguments forwarded verbatim to ``FedProx``.
+            proximal_mu: FedProx coefficient. Must be ``>= 0``; ``0.0``
+                (the default) is the FedAvg-equivalent setting. It is
+                keyword-only because ``FedProx.__init__`` requires it by
+                keyword in ``flwr==1.8.0``.
+            **kwargs: Keyword arguments forwarded verbatim to ``FedProx``.
+
+        Raises:
+            ValueError: If ``proximal_mu`` is negative.
         """
-        super().__init__(*args, **kwargs)
+        if proximal_mu < 0.0:
+            raise ValueError(
+                f"proximal_mu must be >= 0, received {proximal_mu}."
+            )
+
+        super().__init__(*args, proximal_mu=proximal_mu, **kwargs)
         self.latest_parameters = None
 
     def aggregate_fit(self, server_round, results, failures):
         """Aggregate client weights for one round and capture the result.
 
-        Delegates to ``FedAvg.aggregate_fit`` and stores the aggregated
-        parameters whenever aggregation succeeds, so the final global model
-        survives the end of the simulation.
+        Delegates to ``FedProx.aggregate_fit`` (which is ``FedAvg``'s exact
+        example-weighted mean) and stores the aggregated parameters whenever
+        aggregation succeeds, so the final global model survives the end of the
+        simulation.
 
         Args:
             server_round: The 1-based federated round number.
@@ -100,7 +128,7 @@ class SavingFedAvg(FedAvg):
 
         Returns:
             tuple: ``(aggregated_parameters, aggregated_metrics)`` exactly as
-                returned by ``FedAvg.aggregate_fit`` — never altered, only
+                returned by ``FedProx.aggregate_fit`` — never altered, only
                 observed.
         """
         aggregated_parameters, aggregated_metrics = super().aggregate_fit(
@@ -111,20 +139,28 @@ class SavingFedAvg(FedAvg):
             self.latest_parameters = aggregated_parameters
 
         _logger.info(
-            "Round %s fit aggregation — clients=%d failures=%d metrics=%s",
+            "Round %s fit aggregation — clients=%d failures=%d mu=%.6g "
+            "metrics=%s",
             server_round,
             len(results),
             len(failures),
+            self.proximal_mu,
             aggregated_metrics,
         )
 
         return aggregated_parameters, aggregated_metrics
 
 
+#: Backwards-compatible name. Before FedProx was implemented this class was
+#: called ``SavingFedAvg`` and extended ``flwr.server.strategy.FedAvg``. The
+#: alias keeps older imports working; new code should use ``SavingFedProx``.
+SavingFedAvg = SavingFedProx
+
+
 def weighted_average_fit(metrics: list[tuple[int, dict]]) -> dict:
     """Aggregate fit-time client metrics weighted by example count.
 
-    The ``fit_metrics_aggregation_fn`` for ``SavingFedAvg``, operating on
+    The ``fit_metrics_aggregation_fn`` for ``SavingFedProx``, operating on
     ``FLClient.fit()``'s dicts, which always contain **both** ``"loss"`` and
     ``"accuracy"`` (SDS Section 14.5). Never used for evaluate-time
     aggregation — that is ``weighted_average_eval``'s exclusive role.
@@ -157,7 +193,7 @@ def weighted_average_fit(metrics: list[tuple[int, dict]]) -> dict:
 def weighted_average_eval(metrics: list[tuple[int, dict]]) -> dict:
     """Aggregate evaluate-time client metrics weighted by example count.
 
-    The ``evaluate_metrics_aggregation_fn`` for ``SavingFedAvg``, operating on
+    The ``evaluate_metrics_aggregation_fn`` for ``SavingFedProx``, operating on
     ``FLClient.evaluate()``'s dicts, which contain only ``"accuracy"``
     (SDS Section 14.5). Evaluate-time loss needs no custom function: Flower
     aggregates each client's returned ``loss`` natively into
@@ -394,33 +430,41 @@ def make_server_side_evaluate_fn(
     return evaluate_fn
 
 
-def get_strategy(config: dict, evaluate_fn=None) -> SavingFedAvg:
-
+def get_strategy(config: dict, evaluate_fn=None) -> SavingFedProx:
     """Construct the federated aggregation strategy from the config.
 
-    Builds ``SavingFedAvg`` with every minimum-client threshold pinned to
-    ``num_clients`` and the two distinct aggregation functions wired to their
-    correct callback sites (SDS Section 14.6). A stock ``FedAvg`` is never
-    returned: it does not expose the final round's aggregated parameters,
-    which building ``federated_global_model.h5`` requires.
+    Builds ``SavingFedProx`` with every minimum-client threshold pinned to
+    ``num_clients``, the two distinct aggregation functions wired to their
+    correct callback sites (SDS Section 14.6), and ``proximal_mu`` taken from
+    ``federated.proximal_mu``. A stock ``FedAvg`` is never returned: it does not
+    expose the final round's aggregated parameters, which building
+    ``federated_global_model.h5`` requires.
 
     Args:
-        config: The loaded config dict. Only ``federated.num_clients`` is read;
-            pinning all three minimums to it guarantees the thresholds are
-            always satisfiable by exactly the number of clients simulated.
+        config: The loaded config dict. Reads ``federated.num_clients`` and the
+            optional ``federated.proximal_mu`` (default ``0.0``, i.e. FedAvg).
+            Pinning all three minimums to ``num_clients`` guarantees the
+            thresholds are always satisfiable by exactly the number of clients
+            simulated.
+        evaluate_fn: Optional server-side central evaluation callback.
 
     Returns:
-        SavingFedAvg: The configured strategy, with
+        SavingFedProx: The configured strategy, with
             ``fit_metrics_aggregation_fn=weighted_average_fit`` and
             ``evaluate_metrics_aggregation_fn=weighted_average_eval`` — never
             swapped, never the same function for both.
 
     Raises:
         KeyError: If ``config`` lacks ``federated.num_clients``.
+        ValueError: If ``federated.proximal_mu`` is negative.
     """
     num_clients = config["federated"]["num_clients"]
 
-    strategy = SavingFedAvg(
+    # Absent key => 0.0 => the FedAvg-equivalent setting, so configs written
+    # before FedProx existed keep their exact previous behaviour.
+    proximal_mu = float(config["federated"].get("proximal_mu", 0.0))
+
+    strategy = SavingFedProx(
         min_available_clients=num_clients,
         min_fit_clients=num_clients,
         min_evaluate_clients=num_clients,
@@ -429,16 +473,18 @@ def get_strategy(config: dict, evaluate_fn=None) -> SavingFedAvg:
         # Server-side centralized evaluation. Optional so the smoke test and
         # the unit tests can construct a strategy without building tensors.
         evaluate_fn=evaluate_fn,
+        proximal_mu=proximal_mu,
     )
 
-
     _logger.info(
-        "SavingFedAvg strategy constructed — min_available_clients=%d "
-        "min_fit_clients=%d min_evaluate_clients=%d "
+        "SavingFedProx strategy constructed — min_available_clients=%d "
+        "min_fit_clients=%d min_evaluate_clients=%d proximal_mu=%.6g (%s) "
         "fit_metrics_aggregation_fn=%s evaluate_metrics_aggregation_fn=%s",
         num_clients,
         num_clients,
         num_clients,
+        proximal_mu,
+        "FedAvg-equivalent" if proximal_mu == 0.0 else "FedProx",
         weighted_average_fit.__name__,
         weighted_average_eval.__name__,
     )
@@ -446,9 +492,71 @@ def get_strategy(config: dict, evaluate_fn=None) -> SavingFedAvg:
     return strategy
 
 
+def resolve_federated_output_dirs(
+    config: dict,
+    run_dir: str = None,
+) -> tuple[str, str]:
+    """Resolve where this run writes its model and result artifacts.
+
+    Two layouts are supported:
+
+      - **Legacy / canonical** (no run directory): the configured
+        ``paths.models_dir`` and ``paths.results_dir``, which is what
+        ``experiments/run_evaluation.py``, the dashboard, and
+        ``src/inference/predict.py`` read. Existing files there are replaced,
+        exactly as before.
+      - **Isolated run directory**: ``<run_dir>/models`` and
+        ``<run_dir>/results``. Used so a new training run (for example a
+        FedProx run) cannot overwrite the shipped FedAvg artifacts. Writing is
+        refused if a federated global model already exists there, so a run
+        directory is never silently reused.
+
+    Args:
+        config: The loaded config dict. ``federated.run_dir`` is consulted when
+            ``run_dir`` is not supplied; an empty string or ``None`` means the
+            canonical layout.
+        run_dir: Explicit run directory, taking precedence over the config.
+
+    Returns:
+        tuple[str, str]: ``(models_output_dir, results_output_dir)``, both
+            created on disk when a run directory is used.
+
+    Raises:
+        FileExistsError: If a run directory already contains a federated global
+            model, to guarantee runs are never overwritten.
+    """
+    resolved_run_dir = run_dir or (config.get("federated") or {}).get(
+        "run_dir"
+    ) or None
+
+    if not resolved_run_dir:
+        models_output_dir = config["paths"]["models_dir"]
+        results_output_dir = config["paths"]["results_dir"]
+        os.makedirs(models_output_dir, exist_ok=True)
+        os.makedirs(results_output_dir, exist_ok=True)
+        return models_output_dir, results_output_dir
+
+    models_output_dir = os.path.join(resolved_run_dir, "models")
+    results_output_dir = os.path.join(resolved_run_dir, "results")
+    os.makedirs(models_output_dir, exist_ok=True)
+    os.makedirs(results_output_dir, exist_ok=True)
+
+    existing_model = os.path.join(
+        models_output_dir, "federated_global_model.h5"
+    )
+    if os.path.exists(existing_model):
+        raise FileExistsError(
+            f"Refusing to overwrite the existing federated model at "
+            f"'{existing_model}'. Use a new run directory for this run."
+        )
+
+    return models_output_dir, results_output_dir
+
+
 def run_federated_simulation(
     config: dict,
     logger: logging.Logger = None,
+    run_dir: str = None,
 ) -> None:
     """Run the full federated simulation and persist the global model.
 
@@ -468,11 +576,18 @@ def run_federated_simulation(
         logger: Optional logger from ``experiments/run_federated.py``. Modules
             under ``src/`` never construct their own log file (SDS Section 13),
             so omitting it yields a handler-less logger.
+        run_dir: Optional isolated output directory. When given (or when
+            ``federated.run_dir`` is set) artifacts go to ``<run_dir>/models``
+            and ``<run_dir>/results`` and an existing model there is never
+            overwritten. When omitted, the canonical
+            ``paths.models_dir`` / ``paths.results_dir`` are used as before.
 
     Raises:
         RuntimeError: If ``strategy.latest_parameters`` is still ``None`` after
             the simulation, meaning no round ever aggregated successfully and
             no global model can be built.
+        FileExistsError: If the requested run directory already holds a
+            federated global model.
         Propagates any Flower simulation exception (and any I/O exception
         raised while loading artifacts or persisting outputs) after logging the
         full stack trace at ERROR level.
@@ -482,14 +597,12 @@ def run_federated_simulation(
 
     try:
         artifacts_dir = config["paths"]["artifacts_dir"]
-        models_dir = config["paths"]["models_dir"]
-        results_dir = config["paths"]["results_dir"]
 
-        os.makedirs(models_dir, exist_ok=True)
-        os.makedirs(results_dir, exist_ok=True)
+        models_dir, results_dir = resolve_federated_output_dirs(config, run_dir)
 
         num_clients = config["federated"]["num_clients"]
         num_rounds = config["federated"]["num_rounds"]
+        proximal_mu = float(config["federated"].get("proximal_mu", 0.0))
 
         logger.info("=== run_federated_simulation starting ===")
         logger.info(
@@ -497,13 +610,23 @@ def run_federated_simulation(
         )
         logger.info(
             "Federated config summary — num_clients=%s | num_rounds=%s | "
-            "local_epochs=%s | partition_strategy=%s | batch_size=%s",
+            "local_epochs=%s | partition_strategy=%s | batch_size=%s | "
+            "proximal_mu=%s (%s)",
             num_clients,
             num_rounds,
             config["federated"]["local_epochs"],
             config["federated"]["partition_strategy"],
             config["training"]["batch_size"],
+            proximal_mu,
+            "FedAvg-equivalent" if proximal_mu == 0.0 else "FedProx",
         )
+        if run_dir or (config.get("federated") or {}).get("run_dir"):
+            logger.info(
+                "Artifacts for this run go to '%s' (models) and '%s' "
+                "(results); canonical artifacts are left untouched.",
+                models_dir,
+                results_dir,
+            )
 
 
         # ---- Load processed dataset -------------------------------------
@@ -572,11 +695,21 @@ def run_federated_simulation(
             "label_encoder": label_encoder,
             "num_classes": num_classes,
         }
+        # Flower 1.8.0 calls client_fn for EVERY fit/evaluate message, so
+        # without this cache each client's shard is re-split and re-converted
+        # several times per round. Each Ray actor receives its own copy of this
+        # dict, which is why it cannot leak between simulations.
+        client_data_cache: dict = {}
         bound_client_fn = partial(
             client_fn,
             client_shards=client_shards,
             test_data=test_data_global,
             config=client_runtime_config,
+            client_data_cache=client_data_cache,
+        )
+        logger.info(
+            "Client data cache enabled — each client's split and tensors are "
+            "built once per simulation, not once per message."
         )
 
         # ---- Server-side centralized evaluation --------------------------
@@ -680,7 +813,7 @@ def run_federated_simulation(
             # The shards and the server-side eval tensors are the largest
             # remaining objects in the parent process and nothing below needs
             # them.
-            del client_shards, bound_client_fn
+            del client_shards, bound_client_fn, client_data_cache
             del X_test_global, y_test_global
             collected = gc.collect()
             logger.info(

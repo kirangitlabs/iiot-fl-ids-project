@@ -96,6 +96,20 @@ federated:
   min_available_clients: 2
   min_fit_clients: 2
   min_evaluate_clients: 2
+  # FedProx proximal term strength (Li et al., 2018). Each client adds
+  #     (proximal_mu / 2) * ||w - w_global||^2
+  # over its trainable weights to the local training loss, where w_global is
+  # the weights the server sent at the start of the round. Sent to clients by
+  # flwr.server.strategy.FedProx, so the server and client cannot disagree.
+  # 0.0 reproduces FedAvg exactly (bit-identical weights); the paper's value
+  # is 0.01. Non-IID client drift is what this term counteracts, so the value
+  # matters most with partition_strategy: "non_iid".
+  proximal_mu: 0.01
+  # Optional. When set, this run writes models/ and results/ under this folder
+  # instead of the canonical outputs/models + outputs/results paths, and
+  # refuses to reuse a folder that already holds a federated model. Leave
+  # empty to keep the documented production artifact layout.
+  run_dir: ""
   # Fraction of each client's own shard held out as a LOCAL validation split.
   # FLClient.evaluate reports on this local split, so weighted_average_eval
   # aggregates two genuinely different numbers instead of two copies of the

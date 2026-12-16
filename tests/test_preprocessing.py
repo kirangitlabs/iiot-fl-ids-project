@@ -36,7 +36,6 @@ from src.preprocessing.load_dataset import (
 )
 from src.preprocessing.encode_normalize import (
     fit_categorical_encoder,
-    fit_label_encoder,
     fit_scaler,
     infer_feature_column_types,
     prepare_model_ready_data,
@@ -445,7 +444,7 @@ class TestInferFeatureColumnTypes:
     def test_custom_label_columns_respected(self, labeled_df):
         """Custom label_columns argument is honoured."""
         # Treat 'binary_label' as a feature instead of a label
-        cat_cols, num_cols = infer_feature_column_types(
+        _cat_cols, num_cols = infer_feature_column_types(
             labeled_df, label_columns=["label"]
         )
         # binary_label is numeric (int), so it should appear in num_cols

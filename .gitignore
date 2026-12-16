@@ -6,6 +6,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.pytest_tmp*/
 
 # Editor and OS
 .vscode/
@@ -21,3 +22,24 @@ outputs/
 data/raw/
 data/processed/
 data/**/*.csv
+
+# Artifacts outside outputs/ and data/processed/
+*.parquet
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.h5
+*.keras
+checkpoints/
+runs/
+.ipynb_checkpoints/
+
+# Secrets beyond the exact .env name
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets.json
+secrets.yaml
