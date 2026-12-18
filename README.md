@@ -136,6 +136,27 @@ streamlit run dashboard/app.py             # dashboard over outputs/
 
 Each stage reads and writes files under `outputs/`, so stages can be re-run independently once their inputs exist. The dashboard only reads artifacts and never retrains anything.
 
+## Five-model comparison (SecureNet-IIoT)
+
+A second experiment compares six results on the same frozen split: CNN-GRU
+federated (FedAvg, 2 clients, 5 rounds, 1 local epoch), CNN-GRU centralized,
+MLP, 1D-CNN, LSTM and XGBoost. Every model uses the same training rows, the
+same validation split, the same balanced class weights and the same test set.
+
+```bash
+python experiments/freeze_data.py                          # once: val split + class weights
+python experiments/run_experiment.py --model mlp --seed 42 # also: cnn1d, lstm, xgboost, cnn_gru, cnn_gru_federated
+python experiments/compare_models.py --seed 42             # table + fixed graphs -> outputs/comparison/
+streamlit run dashboard/app.py                             # new tabs: Model comparison, Per-class view, Upload CSV
+```
+
+Each `run_experiment.py` run writes `config.json`, `history.csv`,
+`predictions.csv`, `metrics.json` and the saved model to
+`outputs/runs/<model>_seed<seed>_<timestamp>/`. Real training runs on Colab
+GPU with `requirements_colab.txt`; `compare_models.py` and the dashboard run
+locally on the saved run folders. Missing runs stay "not run". Settings live
+under the `experiment:` block in `configs/config.yaml`.
+
 ## Testing
 
 ```bash

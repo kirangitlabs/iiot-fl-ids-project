@@ -110,3 +110,56 @@ explainability:
 
 dashboard:
   title: "IIoT Federated Intrusion Detection Dashboard"
+
+# ---------------------------------------------------------------------------
+# SecureNet-IIoT five-model comparison (experiment design, 2026-12).
+# Every model in the comparison reads the frozen split and class weights
+# produced once by experiments/freeze_data.py from the existing CNN-GRU split.
+# ---------------------------------------------------------------------------
+experiment:
+  runs_dir: "outputs/runs"
+  comparison_dir: "outputs/comparison"
+  main_seed: 42
+  seeds: [42, 7, 2024]
+  # Stratified share of train_indices.pkl held out as the shared validation
+  # split. The remaining rows train every model; the test split is unchanged.
+  validation_size: 0.2
+  # Same epoch cap and same early-stopping monitor for every centralized model.
+  max_epochs: 30
+  early_stopping_patience: 5
+  early_stopping_monitor: "val_f1_macro"
+  batch_size: 256
+  models:
+    mlp:
+      hidden_units: [256, 128]
+      dropout_rate: 0.2
+      learning_rate: 0.001
+    cnn1d:
+      conv_filters: 64
+      conv_kernel_size: 3
+      pool_size: 2
+      dense_units: 128
+      dropout_rate: 0.3
+      learning_rate: 0.001
+    lstm:
+      lstm_units: 64
+      dense_units: 128
+      dropout_rate: 0.3
+      learning_rate: 0.001
+    xgboost:
+      n_estimators: 400
+      max_depth: 8
+      learning_rate: 0.1
+      subsample: 0.8
+      colsample_bytree: 0.8
+      early_stopping_rounds: 20
+      tree_method: "hist"
+      n_jobs: -1
+  # Final federated configuration for the comparison (FedAvg, 2 clients,
+  # 5 rounds, 1 local epoch). Overrides config["federated"] only inside the
+  # comparison runner; the original federated block and tests stay unchanged.
+  federated:
+    num_clients: 2
+    num_rounds: 5
+    local_epochs: 1
+    client_val_split: 0.2

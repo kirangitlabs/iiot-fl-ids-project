@@ -111,7 +111,8 @@ shap==0.46.0
 # functions are used; all are API-stable across this range.
 scikit-learn>=1.5,<1.7
 pandas>=2.2,<2.3
-pyarrow>=14.0            # read_processed() reads .parquet; not implied by pandas
+pyarrow>=14.0,<19.0      # read_processed() reads .parquet; not implied by pandas.
+                         # Cap <19: newer pyarrow wheels require NumPy 2.x.
 
 # --- Visualization / app -----------------------------------------------------
 matplotlib>=3.8,<3.10
@@ -120,6 +121,10 @@ streamlit>=1.37,<1.40
 # --- Config / test -----------------------------------------------------------
 pyyaml>=6.0
 pytest>=7.4
+
+# --- SecureNet-IIoT five-model comparison ------------------------------------
+# XGBoost baseline. 2.1.x ships cp312 wheels and runs against NumPy 1.x.
+xgboost>=2.0,<2.2
 
 
 # =============================================================================

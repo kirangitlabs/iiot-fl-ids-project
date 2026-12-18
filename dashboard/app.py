@@ -39,6 +39,7 @@ from src.utils.config_loader import load_config
 from src.utils.dataio import read_processed
 from src.preprocessing.encode_normalize import prepare_model_ready_data
 from src.explainability.shap_utils import explain_single_prediction
+from src.models.registry import DISPLAY_NAMES, RESULT_NAMES
 
 
 # ---------------------------------------------------------------------------
@@ -364,6 +365,16 @@ def render_comparison_tab(config: dict) -> None:
         left.image(centralized_cm, caption="Centralized")
         right.image(federated_cm, caption="Federated")
 
+        # SecureNet-IIoT extension: gap chart (federated minus centralized).
+        comparison_dir = config.get("experiment", {}).get("comparison_dir")
+        gap_path = (
+            os.path.join(comparison_dir, "gap_federated_vs_centralized.png")
+            if comparison_dir else None
+        )
+        if gap_path and os.path.exists(gap_path):
+            st.subheader("Gap: federated minus centralized CNN-GRU")
+            st.image(gap_path, caption="What keeping data private costs")
+
     except FileNotFoundError:
         st.error(
             "Comparison results not found. "
@@ -371,6 +382,263 @@ def render_comparison_tab(config: dict) -> None:
         )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Comparison tab could not render: {exc}")
+
+
+@st.cache_resource
+def _load_predictor(model_name: str, model_path: str, num_classes: int):
+    """Load a saved run model as a read-only predictor (cached)."""
+    from src.models.registry import load_predictor
+
+    return load_predictor(model_name, model_path, num_classes)
+
+
+def render_model_comparison_tab(config: dict) -> None:
+    """Render the Model comparison tab from saved comparison artifacts."""
+    st.header("Model comparison")
+
+    try:
+        comparison_dir = config["experiment"]["comparison_dir"]
+        table_path = os.path.join(comparison_dir, "comparison_table.csv")
+        if not os.path.exists(table_path):
+            raise FileNotFoundError(table_path)
+
+        st.subheader("Metrics table — best value in each column highlighted")
+        html_path = os.path.join(comparison_dir, "comparison_table.html")
+        if os.path.exists(html_path):
+            with open(html_path, "r", encoding="utf-8") as handle:
+                st.markdown(handle.read(), unsafe_allow_html=True)
+        st.dataframe(pd.read_csv(table_path))
+
+        figures = [
+            ("grouped_metrics_bar.png", "Grouped bar chart — all metrics"),
+            ("training_time_bar.png", "Training time"),
+            ("gap_federated_vs_centralized.png",
+             "Gap: federated minus centralized CNN-GRU"),
+        ]
+        for filename, caption in figures:
+            path = os.path.join(comparison_dir, filename)
+            if os.path.exists(path):
+                st.subheader(caption)
+                st.image(path)
+
+    except FileNotFoundError:
+        st.error(
+            "Comparison results not found. "
+            "Run experiments/compare_models.py first."
+        )
+    except Exception as exc:  # pragma: no cover - defensive UI guard
+        st.error(f"Model comparison tab could not render: {exc}")
+
+
+def render_per_class_tab(config: dict) -> None:
+    """Render the Per-class view tab from one saved run folder."""
+    st.header("Per-class view")
+
+    try:
+        runs_dir = config["experiment"]["runs_dir"]
+        from src.evaluation.compare_models import discover_runs
+
+        seed = int(config["experiment"].get("main_seed", config["seed"]))
+        runs = discover_runs(runs_dir, seed=seed)
+        if not runs:
+            runs = discover_runs(runs_dir)
+        if not runs:
+            raise FileNotFoundError(runs_dir)
+
+        available = [name for name in RESULT_NAMES if name in runs]
+        selected = st.selectbox(
+            "Result",
+            available,
+            format_func=lambda name: DISPLAY_NAMES[name],
+        )
+        run = runs[selected]
+        metrics = run["metrics"]
+        class_names = list(metrics["class_names"])
+        per_class = metrics["per_class_f1"]
+
+        st.subheader(f"Per-class F1 — {DISPLAY_NAMES[selected]}")
+        st.bar_chart(
+            pd.DataFrame(
+                {"F1": [per_class.get(name, 0.0) for name in class_names]},
+                index=class_names,
+            )
+        )
+
+        predictions_path = os.path.join(run["dir"], "predictions.csv")
+        if os.path.exists(predictions_path):
+            import matplotlib.pyplot as plt
+            from sklearn.metrics import confusion_matrix
+
+            predictions = pd.read_csv(
+                predictions_path, usecols=["y_true", "y_pred"]
+            )
+            labels = list(range(len(class_names)))
+            matrix = confusion_matrix(
+                predictions["y_true"], predictions["y_pred"], labels=labels
+            )
+            row_sums = matrix.sum(axis=1, keepdims=True)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                normalised = np.divide(
+                    matrix, row_sums,
+                    out=np.zeros_like(matrix, dtype=float),
+                    where=row_sums != 0,
+                )
+            size = max(5.0, len(class_names) * 0.6)
+            fig, ax = plt.subplots(figsize=(size, size))
+            ax.imshow(normalised, cmap="Blues", vmin=0.0, vmax=1.0)
+            ax.set_xticks(labels)
+            ax.set_yticks(labels)
+            ax.set_xticklabels(class_names, rotation=90, fontsize=8)
+            ax.set_yticklabels(class_names, fontsize=8)
+            ax.set_xlabel("Predicted label")
+            ax.set_ylabel("True label")
+            ax.set_title("Confusion matrix (row-normalised)")
+            plt.tight_layout()
+            st.subheader("Confusion matrix (normalised)")
+            st.pyplot(fig)
+            plt.close(fig)
+        else:
+            st.info("predictions.csv is missing for this run.")
+
+    except FileNotFoundError:
+        st.error(
+            "No run folders found. Run experiments/run_experiment.py for at "
+            "least one model first."
+        )
+    except Exception as exc:  # pragma: no cover - defensive UI guard
+        st.error(f"Per-class view tab could not render: {exc}")
+
+
+def _prepare_upload_frame(
+    frame: pd.DataFrame,
+    artifacts_dir: str,
+    feature_columns: list,
+) -> pd.DataFrame:
+    """Validate uploaded columns and apply the saved encoders and scaler."""
+    missing = [c for c in feature_columns if c not in frame.columns]
+    extra = [c for c in frame.columns if c not in feature_columns]
+    if missing or extra:
+        raise ValueError(
+            f"Column mismatch. Missing: {missing or 'none'}. "
+            f"Unexpected: {extra or 'none'}."
+        )
+    frame = frame.reindex(columns=feature_columns).copy()
+
+    # Frequency-encoded columns carry raw category values in an upload.
+    with open(
+        os.path.join(artifacts_dir, "categorical_encoder.pkl"), "rb"
+    ) as handle:
+        transformer = pickle.load(handle)
+    for column in transformer.get("frequency_columns", []):
+        if column in frame.columns and not pd.api.types.is_numeric_dtype(
+            frame[column]
+        ):
+            mapping = transformer["frequency_maps"][column]
+            frame[column] = (
+                frame[column].astype(str).map(mapping).fillna(0.0).astype(np.float32)
+            )
+
+    # Scale the originally numeric columns with the saved scaler.
+    if os.path.exists(os.path.join(artifacts_dir, "scaler.pkl")):
+        with open(os.path.join(artifacts_dir, "scaler.pkl"), "rb") as handle:
+            scaler = pickle.load(handle)
+        scaler_columns = [
+            c for c in getattr(scaler, "feature_names_in_", []) if c in frame.columns
+        ]
+        if scaler_columns:
+            frame[scaler_columns] = scaler.transform(
+                frame[scaler_columns]
+            ).astype(np.float32)
+    return frame
+
+
+def render_upload_tab(config: dict) -> None:
+    """Render the Upload CSV tab: predict with any trained comparison model."""
+    st.header("Upload CSV")
+    st.caption(
+        "The CSV must contain exactly the saved feature columns. Numeric "
+        "columns go through the saved scaler; frequency-encoded columns go "
+        "through the saved encoder."
+    )
+
+    try:
+        artifacts_dir = config["paths"]["artifacts_dir"]
+        runs_dir = config["experiment"]["runs_dir"]
+
+        with open(
+            os.path.join(artifacts_dir, "feature_names.pkl"), "rb"
+        ) as handle:
+            feature_columns = pickle.load(handle)
+        with open(
+            os.path.join(artifacts_dir, "class_mapping.json"), "r",
+            encoding="utf-8",
+        ) as handle:
+            class_mapping = json.load(handle)
+    except Exception as exc:
+        st.error(
+            "Preprocessing artifacts not found. "
+            f"Run experiments/run_preprocessing.py first. ({exc})"
+        )
+        return
+
+    model_name = st.selectbox(
+        "Model",
+        RESULT_NAMES,
+        format_func=lambda name: DISPLAY_NAMES[name],
+    )
+    uploaded = st.file_uploader("Upload a CSV file", type=["csv"])
+    if uploaded is None:
+        st.info("Upload a CSV with the saved feature columns to score it.")
+        return
+
+    try:
+        from src.evaluation.compare_models import discover_runs
+
+        frame = pd.read_csv(uploaded)
+        prepared = _prepare_upload_frame(frame, artifacts_dir, feature_columns)
+
+        runs = discover_runs(runs_dir)
+        run = runs.get(model_name)
+        if run is None:
+            st.error(
+                f"{DISPLAY_NAMES[model_name]} is not run yet. "
+                "Train it first, then upload again."
+            )
+            return
+
+        model_file = run["metrics"].get("model_file", "model.h5")
+        model_path = os.path.join(run["dir"], model_file)
+        predictor = _load_predictor(
+            model_name, model_path, len(class_mapping)
+        )
+
+        X = prepared.to_numpy(dtype=np.float32).reshape(
+            -1, len(feature_columns), 1
+        )
+        probabilities = predictor.predict_proba(X)
+        predicted_indices = np.argmax(probabilities, axis=1)
+        confidence = probabilities.max(axis=1)
+        reverse_mapping = {int(k): v for k, v in class_mapping.items()}
+        predicted_labels = [
+            reverse_mapping[int(i)] for i in predicted_indices
+        ]
+
+        st.subheader("Predicted class counts")
+        st.bar_chart(pd.Series(predicted_labels).value_counts())
+
+        st.subheader("Predictions")
+        result_frame = frame.copy()
+        result_frame["predicted_label"] = predicted_labels
+        result_frame["confidence"] = confidence
+        st.dataframe(result_frame.head(200))
+        st.caption(
+            f"{len(frame)} row(s) scored with {DISPLAY_NAMES[model_name]}. "
+            "Confidence is the highest class probability."
+        )
+    except ValueError as exc:
+        st.error(str(exc))
+    except Exception as exc:  # pragma: no cover - defensive UI guard
+        st.error(f"Upload tab could not process the file: {exc}")
 
 
 def render_explainability_tab(config: dict) -> None:
@@ -460,8 +728,24 @@ def main() -> None:
     )
     st.title(config["dashboard"]["title"])
 
-    overview, predictions, comparison, explainability = st.tabs(
-        ["Overview", "Predictions", "FL vs. Centralized", "Explainability"]
+    (
+        overview,
+        predictions,
+        comparison,
+        explainability,
+        model_comparison,
+        per_class,
+        upload_csv,
+    ) = st.tabs(
+        [
+            "Overview",
+            "Predictions",
+            "FL vs. Centralized",
+            "Explainability",
+            "Model comparison",
+            "Per-class view",
+            "Upload CSV",
+        ]
     )
 
     # Each tab is rendered independently; a failure inside one is caught by
@@ -477,6 +761,15 @@ def main() -> None:
 
     with explainability:
         render_explainability_tab(config)
+
+    with model_comparison:
+        render_model_comparison_tab(config)
+
+    with per_class:
+        render_per_class_tab(config)
+
+    with upload_csv:
+        render_upload_tab(config)
 
 
 if __name__ == "__main__":
