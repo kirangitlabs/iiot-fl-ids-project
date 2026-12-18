@@ -720,8 +720,8 @@ def main() -> None:
     Returns:
         None
     """
-    config = _load_config()
-
+    # set_page_config must be the first Streamlit command in the script.
+    config = load_config("configs/config.yaml")
     st.set_page_config(
         page_title=config["dashboard"]["title"],
         layout="wide",
