@@ -1,0 +1,22 @@
+Model: "sequential"
+_________________________________________________________________
+ Layer (type)                Output Shape              Param #   
+=================================================================
+ conv1d (Conv1D)             (None, 46, 64)            256       
+                                                                 
+ max_pooling1d (MaxPooling1  (None, 23, 64)            0         
+ D)                                                              
+                                                                 
+ gru (GRU)                   (None, 64)                24960     
+                                                                 
+ dropout (Dropout)           (None, 64)                0         
+                                                                 
+ dense (Dense)               (None, 128)               8320      
+                                                                 
+ dense_1 (Dense)             (None, 15)                1935      
+                                                                 
+=================================================================
+Total params: 35471 (138.56 KB)
+Trainable params: 35471 (138.56 KB)
+Non-trainable params: 0 (0.00 Byte)
+_________________________________________________________________

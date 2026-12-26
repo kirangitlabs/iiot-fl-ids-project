@@ -43,3 +43,6 @@ runs/
 credentials.json
 secrets.json
 secrets.yaml
+# Extra tooling
+venv/
+.claude/settings.local.json
