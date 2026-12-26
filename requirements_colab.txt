@@ -380,3 +380,5 @@ pydot>=1.4.2
 #    already serialises the actors from that key, with no change to the FedAvg
 #    result (clients within a round are independent).
 # =============================================================================
+
+setuptools<81
