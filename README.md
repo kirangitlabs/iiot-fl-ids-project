@@ -33,7 +33,7 @@ the executed configuration differs from it, the executed values are stated here.
 | Preprocessing | `src/preprocessing/` | Loads the raw CSV, drops identifier and leakage-prone columns, derives multi-class and binary labels, removes exact duplicate rows, splits train/test once (stratified), fits encoders and the scaler on the **training partition only**, then transforms the full dataset. |
 | Partitioning | `src/partitioning/` | Shards the training split IID across virtual clients using a local `RandomState(seed)`. |
 | Centralized baseline | `src/centralized/` | Trains the CNN-GRU on the full training split with balanced class weights, early stopping, and best-weight checkpointing. |
-| Federated simulation | `src/federated/` | Runs Flower + FedProx over Ray (`federated.proximal_mu`, default `0.01`; `0.0` is exactly FedAvg). `SavingFedProx` captures the aggregated global parameters from the strategy, not from any single client. |
+| Federated simulation | `src/federated/` | Runs Flower + FedProx over Ray (`federated.proximal_mu`, default `0.01`; `0.0` is exactly FedAvg). `SavingFedProx` captures the aggregated global parameters from the strategy, not from any single client. The saved model was trained with FedAvg, before FedProx. |
 | Evaluation | `src/evaluation/` | Scores both models on the identical test set; writes the comparison table, confusion matrices, classification reports, convergence and training-curve plots, and a model-size table. |
 | Explainability | `src/explainability/` | SHAP `GradientExplainer` over a persisted background sample; global summary and bar plots, plus a single-prediction entry point for the dashboard. |
 | Inference | `src/inference/predict.py` | Read-only user-facing path: uploaded CSV → persisted artifacts → federated global model → class, confidence, Normal/Attack. Fits nothing and writes nothing. |
@@ -92,12 +92,14 @@ model packet order, flow order or any temporal sequence. `project-docs/SDS.md` (
 points 2-4) states the same constraint. Calling this a "temporal" or "sequence" model would
 overstate what the code does.
 
-## Executed configuration
+## Executed configuration vs. config defaults
 
 `configs/config.yaml` is the single source of truth; `src/utils/config_loader.py` resolves
 a run profile from the `IIOT_MODE` environment variable and deep-merges an overlay.
 
-| Setting | Executed value |
+### Config defaults (`configs/config.yaml`)
+
+| Setting | Default in `configs/config.yaml` |
 |---|---|
 | `seed` | 42 |
 | `dataset.test_size` | 0.2 |
@@ -105,20 +107,28 @@ a run profile from the `IIOT_MODE` environment variable and deep-merges an overl
 | `training.centralized_epochs` | 10 (early stopping on `val_loss`, patience 3) |
 | `training.batch_size` | 128 |
 | `training.use_class_weights` | true |
-| **`federated.num_clients`** | **2** |
-| **`federated.num_rounds`** | **5** |
-| **`federated.local_epochs`** | **1** |
+| `federated.proximal_mu` | 0.01 (FedProx; `0.0` is exact FedAvg) |
 | `federated.partition_strategy` | iid |
 | `federated.client_val_split` | 0.2 |
 | `explainability.background_size` / `sample_size` | 100 / 100 |
 
-The committed federated artifacts are from a **2-client × 5-round × 1-local-epoch** run,
-which is also what SDS Revision 2.2 specifies. An earlier 4-client × 15-round ×
-2-local-epoch draft exhausted memory on the 16 GB Windows target (Ray's memory-mapped
-object store fails with `ERROR_NO_SYSTEM_RESOURCES` around round 5). The reduction is
-documented in `configs/config_laptop.yaml`, which also serialises clients to one
-concurrent Ray actor. FedAvg is mathematically unaffected by serialising independent
-clients within a round.
+### What was actually run for the saved federated model
+
+| Setting | Saved federated model |
+|---|---|
+| Strategy | **FedAvg** (`proximal_mu = 0.0`) |
+| `federated.num_clients` | **2** |
+| `federated.num_rounds` | **5** |
+| `federated.local_epochs` | **1** |
+
+The committed federated artifacts are from a **FedAvg, 2-client × 5-round × 1-local-epoch**
+run, which is also what SDS Revision 2.2 specifies. **FedProx code exists** in
+`src/federated/` (`SavingFedProx`), **but has no full training results** in
+`outputs/results/`. An earlier 4-client × 15-round × 2-local-epoch draft exhausted memory
+on the 16 GB Windows target (Ray's memory-mapped object store fails with
+`ERROR_NO_SYSTEM_RESOURCES` around round 5). The reduction is documented in
+`configs/config_laptop.yaml`, which also serialises clients to one concurrent Ray actor.
+FedAvg is mathematically unaffected by serialising independent clients within a round.
 
 
 ## Results
@@ -166,11 +176,31 @@ shipped model's provenance is the persisted artifacts
 `outputs/results/federated_training_time.txt`) plus the evaluation reproduced
 on 2026-10-28. No training log has been reconstructed or invented.
 
-The federated model gives up roughly 7 accuracy points for data locality — in this
-simulation, raw rows stay inside each client's Ray actor rather than being shipped to the
-server. The gap is widest on macro-F1 (0.81 → 0.53), meaning the rare attack classes are
-what federation costs most under this reduced configuration. This is an architectural
-data-locality observation, **not** a privacy guarantee.
+The saved federated model (FedAvg, 2 clients, 5 rounds) is **weaker than the centralized
+baseline** across all overall metrics, scoring roughly 7 accuracy points lower
+and dropping sharply on macro-F1 (0.8075 → 0.5261). The cause hasn't been isolated;
+the short run (5 rounds, 1 local epoch) may contribute. From
+`outputs/results/federated_classification_report.txt` (compared against
+`outputs/results/centralized_classification_report.txt`), the classes with very low
+federated recall are:
+
+| Class | Federated recall | Centralized recall | Support |
+|---|---|---|---|
+| `SQL_injection` | 0.0000 | 0.9970 | 10,165 |
+| `Password` | 0.0464 | 0.2547 | 9,987 |
+| `XSS` | 0.0484 | 0.8756 | 3,014 |
+| `DDoS_ICMP` | 0.3259 | 0.9940 | 13,588 |
+| `Port_Scanning` | 0.3437 | 0.4981 | 3,995 |
+
+This is an architectural data-locality observation, **not** a privacy guarantee.
+
+### Additional baselines status
+
+- **FedProx:** Code exists (`src/federated/`), **no full training results** saved.
+- **Logistic Regression & Random Forest:** Baseline script added
+  (`experiments/run_ml_baselines.py`); **full results pending** (only a `--sample 5000`
+  trial was run).
+- **GRU-only baseline:** **Not implemented.**
 
 ### Evaluation artifacts
 
@@ -423,7 +453,8 @@ iiot-fl-ids-project/
 pytest tests/ -q
 ```
 
-**227 tests, all passing.** Modules: `test_config_loader.py`, `test_preprocessing.py`
+**244 passed, 7 skipped** (the 7 skipped tests require the raw dataset at
+`data/raw/edge_iiotset.csv`). Modules: `test_config_loader.py`, `test_preprocessing.py`
 (including train/test leakage regression tests), `test_partitioning.py`, `test_models.py`
 (layer-by-layer architecture assertions), `test_model_io.py` (native and compatibility
 checkpoint loading, tensor-by-tensor restoration, corrupt/missing/shape-mismatch errors),
