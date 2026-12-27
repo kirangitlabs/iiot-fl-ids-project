@@ -1,4 +1,4 @@
-"""Generate comparison charts across all 7 evaluated models.
+"""Generate comparison charts across 6 evaluated models.
 
 Reads numbers exclusively from the saved result files under ``outputs/results/``
 (no hardcoded metrics) and writes three figures to ``outputs/results/comparison/``:
@@ -86,7 +86,7 @@ def _plot_recall_heatmap(models: list, class_names: list, matrix: np.ndarray, ou
     ax.set_xticklabels(models, rotation=25, ha="right", fontsize=9.5)
     ax.set_yticks(np.arange(len(class_names)))
     ax.set_yticklabels(class_names, fontsize=9.5)
-    ax.set_title("Per-Class Recall Comparison Across All 7 Models (389,090 test rows)", fontsize=13, fontweight="bold", pad=12)
+    ax.set_title("Per-Class Recall Comparison Across All 6 Models (389,090 test rows)", fontsize=13, fontweight="bold", pad=12)
 
     for i in range(len(class_names)):
         for j in range(len(models)):
@@ -112,9 +112,6 @@ def main() -> None:
         cnn1d = json.load(fh)
     with open(os.path.join(RESULTS_DIR, "baselines", "dl", "gru_only_metrics.json"), "r", encoding="utf-8") as fh:
         gru_only = json.load(fh)
-    with open(os.path.join(RESULTS_DIR, "federated_4c_10r", "metrics.json"), "r", encoding="utf-8") as fh:
-        fed4 = json.load(fh)
-
     models = [
         ("Random Forest", ml["random_forest"]["accuracy"], ml["random_forest"]["f1_macro"],
          os.path.join(RESULTS_DIR, "baselines", "random_forest_classification_report.txt")),
@@ -124,8 +121,6 @@ def main() -> None:
          os.path.join(RESULTS_DIR, "baselines", "logistic_regression_classification_report.txt")),
         ("FedAvg 2c×5r CNN-GRU", comp["Federated"]["accuracy"], comp["Federated"]["f1_macro"],
          os.path.join(RESULTS_DIR, "federated_classification_report.txt")),
-        ("FedAvg 4c×10r CNN-GRU", fed4["accuracy"], fed4["f1_macro"],
-         os.path.join(RESULTS_DIR, "federated_4c_10r", "classification_report.txt")),
         ("GRU-only", gru_only["accuracy"], gru_only["f1_macro"],
          os.path.join(RESULTS_DIR, "baselines", "dl", "gru_only_classification_report.txt")),
         ("CNN-1D", cnn1d["accuracy"], cnn1d["f1_macro"],
@@ -139,7 +134,7 @@ def main() -> None:
     _plot_bar(
         names,
         accuracies,
-        "Test Accuracy Comparison — All 7 Models (389,090 test rows)",
+        "Test Accuracy Comparison — All 6 Models (389,090 test rows)",
         "Accuracy",
         os.path.join(OUT_DIR, "accuracy_comparison.png"),
         "#2b6cb0",
@@ -147,7 +142,7 @@ def main() -> None:
     _plot_bar(
         names,
         macro_f1s,
-        "Macro F1 Comparison — All 7 Models (389,090 test rows)",
+        "Macro F1 Comparison — All 6 Models (389,090 test rows)",
         "Macro F1",
         os.path.join(OUT_DIR, "macro_f1_comparison.png"),
         "#2f855a",

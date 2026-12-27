@@ -190,21 +190,21 @@
 ## 6. FL vs. Centralized — All Model Results (Updated)
 
 ### `03_fl_vs_centralized_all_models.png`
-- **Figure title:** Figure 3f — All Model Results Table (7 Models)
-- **What it shows:** Shows the new **All model results** section added to the FL vs. Centralized tab, displaying all 7 evaluated models in one table loaded dynamically from `outputs/results/`, with a caption noting that Live Prediction uses the 2-client model, GRU-only failed to learn, and CNN-1D underfit.
-- **Key numbers:** `7` models compared on `389,090` test rows (Random Forest best at `0.9887` accuracy / `0.9567` macro F1).
+- **Figure title:** Figure 3f — All Model Results Table (6 Models)
+- **What it shows:** Shows the **All model results** section on the FL vs. Centralized tab, displaying the 6 compared models loaded dynamically from `outputs/results/`, with a caption noting that Live Prediction uses the 2-client model, GRU-only failed to learn, and CNN-1D underfit.
+- **Key numbers:** `6` models compared on `389,090` test rows (Random Forest best at `0.9887` accuracy / `0.9567` macro F1).
 
 ### `03_all_models_accuracy.png`
-- **Figure title:** Figure 3g — Test Accuracy Comparison Graph (All 7 Models)
+- **Figure title:** Figure 3g — Test Accuracy Comparison Graph (6 Models)
 - **What it shows:** Shows the embedded accuracy bar chart rendered in the dashboard from `outputs/results/comparison/accuracy_comparison.png`.
-- **Key numbers:** Random Forest `0.9887`, Centralized CNN-GRU `0.9564`, Logistic Regression `0.9333`, FedAvg 2c×5r `0.8861`, FedAvg 4c×10r `0.8834`, GRU-only `0.7444`, CNN-1D `0.3906`.
+- **Key numbers:** Random Forest `0.9887`, Centralized CNN-GRU `0.9564`, Logistic Regression `0.9333`, FedAvg 2c×5r `0.8861`, GRU-only `0.7444`, CNN-1D `0.3906`.
 
 ### `03_all_models_macro_f1.png`
-- **Figure title:** Figure 3h — Macro F1 Comparison Graph (All 7 Models)
+- **Figure title:** Figure 3h — Macro F1 Comparison Graph (6 Models)
 - **What it shows:** Shows the embedded macro F1 bar chart rendered in the dashboard from `outputs/results/comparison/macro_f1_comparison.png`.
-- **Key numbers:** Random Forest `0.9567`, Centralized CNN-GRU `0.8075`, Logistic Regression `0.6879`, FedAvg 2c×5r `0.5261`, FedAvg 4c×10r `0.5172`, CNN-1D `0.2370`, GRU-only `0.0776`.
+- **Key numbers:** Random Forest `0.9567`, Centralized CNN-GRU `0.8075`, Logistic Regression `0.6879`, FedAvg 2c×5r `0.5261`, CNN-1D `0.2370`, GRU-only `0.0776`.
 
 ### `03_all_models_recall_heatmap.png`
-- **Figure title:** Figure 3i — Per-Class Recall Heatmap (All 7 Models)
-- **What it shows:** Shows the embedded 15×7 per-class recall heatmap rendered in the dashboard from `outputs/results/comparison/per_class_recall_heatmap.png`.
-- **Key numbers:** `15` attack/normal classes across `7` models on `389,090` test rows.
+- **Figure title:** Figure 3i — Per-Class Recall Heatmap (6 Models)
+- **What it shows:** Shows the embedded 15×6 per-class recall heatmap rendered in the dashboard from `outputs/results/comparison/per_class_recall_heatmap.png`.
+- **Key numbers:** `15` attack/normal classes across `6` models on `389,090` test rows.

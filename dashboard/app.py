@@ -794,17 +794,13 @@ def render_comparison_tab(config: dict) -> None:
         ml_path = os.path.join(results_dir, "baselines", "metrics.json")
         cnn1d_path = os.path.join(results_dir, "baselines", "dl", "cnn1d_metrics.json")
         gru_path = os.path.join(results_dir, "baselines", "dl", "gru_only_metrics.json")
-        fed4_path = os.path.join(results_dir, "federated_4c_10r", "metrics.json")
-
-        if all(os.path.exists(p) for p in (ml_path, cnn1d_path, gru_path, fed4_path)):
+        if all(os.path.exists(p) for p in (ml_path, cnn1d_path, gru_path)):
             with open(ml_path, "r", encoding="utf-8") as fh:
                 ml_metrics = json.load(fh)["metrics"]
             with open(cnn1d_path, "r", encoding="utf-8") as fh:
                 cnn1d_metrics = json.load(fh)
             with open(gru_path, "r", encoding="utf-8") as fh:
                 gru_metrics = json.load(fh)
-            with open(fed4_path, "r", encoding="utf-8") as fh:
-                fed4_metrics = json.load(fh)
 
             all_rows = [
                 {
@@ -844,15 +840,6 @@ def render_comparison_tab(config: dict) -> None:
                     "Train Time (s)": comp_df.loc["Federated", "Training_Time_Seconds"],
                 },
                 {
-                    "Model": "FedAvg CNN-GRU (4c x 10r)",
-                    "Accuracy": fed4_metrics["accuracy"],
-                    "Macro F1": fed4_metrics["f1_macro"],
-                    "Weighted F1": fed4_metrics["f1_weighted"],
-                    "Macro Recall": fed4_metrics["recall_macro"],
-                    "Loss": fed4_metrics["loss"],
-                    "Train Time (s)": fed4_metrics["training_time_seconds"],
-                },
-                {
                     "Model": "GRU-only",
                     "Accuracy": gru_metrics["accuracy"],
                     "Macro F1": gru_metrics["f1_macro"],
@@ -880,9 +867,9 @@ def render_comparison_tab(config: dict) -> None:
 
         comp_img_dir = os.path.join(results_dir, "comparison")
         for img_name, caption in (
-            ("accuracy_comparison.png", "Test Accuracy — All 7 Models"),
-            ("macro_f1_comparison.png", "Macro F1 — All 7 Models"),
-            ("per_class_recall_heatmap.png", "Per-Class Recall Heatmap — All 7 Models"),
+            ("accuracy_comparison.png", "Test Accuracy — All 6 Models"),
+            ("macro_f1_comparison.png", "Macro F1 — All 6 Models"),
+            ("per_class_recall_heatmap.png", "Per-Class Recall Heatmap — All 6 Models"),
         ):
             img_path = os.path.join(comp_img_dir, img_name)
             if os.path.exists(img_path):

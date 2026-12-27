@@ -16,7 +16,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 - Default branch on GitHub: `final` (shipped models & full 7-model comparison).
 - Active improvement branch: `improve` (demo reliability, cache bounds, doc & leakage reporting).
 - Saved federated model used by dashboard/Live Prediction: **FedAvg, 2 clients × 5 rounds × 1 epoch** (`accuracy=0.8861`, `macro F1=0.5261`).
-- Additional saved results on `outputs/results/`: Centralized CNN-GRU (`0.9564` / `0.8075`), Random Forest (`0.9887` / `0.9567`), Logistic Regression (`0.9333` / `0.6879`, did not converge at `max_iter=1000`), FedAvg 4c×10r (`0.8834` / `0.5172`), GRU-only (`0.7444` / `0.0776`, collapsed), CNN-1D (`0.3906` / `0.2370`, underfit), plus RF HTTP-payload leakage check (`0.9822` / `0.9362` without 18 `http.referer_*`/`http.request.version_*` columns).
+- Additional saved results on `outputs/results/`: Centralized CNN-GRU (`0.9564` / `0.8075`), Random Forest (`0.9887` / `0.9567`), Logistic Regression (`0.9333` / `0.6879`, did not converge at `max_iter=1000`), GRU-only (`0.7444` / `0.0776`, collapsed), CNN-1D (`0.3906` / `0.2370`, underfit), plus RF HTTP-payload leakage check (`0.9822` / `0.9362` without 18 `http.referer_*`/`http.request.version_*` columns). FedAvg 4c×10r (`0.8834` / `0.5172`) results are kept in `outputs/results/federated_4c_10r/` but not shown in the dashboard or comparison graphs.
 - FedProx code exists (`src/federated/`) with no full training results saved.
 
 ## Safety Rules
