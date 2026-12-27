@@ -1,5 +1,5 @@
 # SecureNet-IIoT
-Privacy-preserving federated intrusion detection for simulated Industrial IoT using a lightweight CNN-GRU.
+Simulated federated learning intrusion detection for Industrial IoT using a lightweight CNN-GRU (raw data is not exchanged during training; preprocessing is centralized; no formal privacy mechanism).
 
 ## Stack
 Python 3.10, TensorFlow 2.15.1, Flower 1.8.0 (`FedProx` via `flwr.server.strategy.FedProx`; `proximal_mu: 0.0` is exact FedAvg), Ray 2.6.3 (`setuptools<81`), Pandas, NumPy, Scikit-learn, SHAP, Streamlit 1.39.1, Pytest. Dataset: Edge-IIoTset.
