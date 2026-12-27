@@ -1,0 +1,23 @@
+2026-12-27 19:41:49.150899: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 19:41:49.243782: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-27 19:41:49.243849: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-27 19:41:49.248398: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-27 19:41:49.269249: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 19:41:49.270047: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-27 19:41:52.003950: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading 66-feature v2 dataset and artifacts...
+FedAvg 20r v2: clients=4 (IID, sequential, fresh model/optimizer per client), rounds=20, local_epochs=1, proximal_mu=0.0, features=66, batch_size=128, seed=42
+Client shard sizes: [311272, 311272, 311272, 311271]
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  1/20 | time=451.6s | client_loss=2.7109 | client_acc=0.1136 | val_loss=2.5968 | val_acc=0.0854 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_01.h5
+Round  2/20 | time=439.2s | client_loss=2.6960 | client_acc=0.1417 | val_loss=2.5986 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_02.h5
+Round  3/20 | time=390.7s | client_loss=2.6954 | client_acc=0.1307 | val_loss=2.6520 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_03.h5
+Round  4/20 | time=453.5s | client_loss=2.6991 | client_acc=0.1187 | val_loss=2.6672 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_04.h5
+Round  5/20 | time=364.8s | client_loss=2.6986 | client_acc=0.1412 | val_loss=2.7056 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_05.h5
+Round  6/20 | time=350.1s | client_loss=2.6999 | client_acc=0.1271 | val_loss=2.7090 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_06.h5
+Round  7/20 | time=344.9s | client_loss=2.7000 | client_acc=0.1390 | val_loss=2.7086 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_07.h5
+Round  8/20 | time=358.1s | client_loss=2.7011 | client_acc=0.1424 | val_loss=2.7206 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_08.h5
+Round  9/20 | time=349.1s | client_loss=2.7040 | client_acc=0.1318 | val_loss=2.7114 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_09.h5
+Round 10/20 | time=343.5s | client_loss=2.7045 | client_acc=0.1340 | val_loss=2.7197 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r/rounds/round_10.h5
