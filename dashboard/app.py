@@ -15,7 +15,7 @@ permits: ``prepare_model_ready_data`` and ``explain_single_prediction``.
 
 **Per-tab isolation.** Every tab loads its own artifacts inside its own
 ``try``/``except`` and reports a missing artifact with ``st.error``. Deleting
-one artifact degrades exactly one tab; the other three still render
+one artifact degrades exactly one tab; the other four still render
 (SDS Section 21 Milestone 10 tests precisely this).
 
 **Background sampling is never performed here.** Tab 4's
@@ -437,7 +437,7 @@ def _load_single_sample(
     )
 
 
-@st.cache_data
+@st.cache_data(max_entries=16)
 def _load_single_sample_cached(
     processed_path: str,
     signature: int,
@@ -499,8 +499,9 @@ def _score_single_sample(
 
 _PROJECT_DESCRIPTION = (
     "A simulation-only Industrial IoT intrusion detection system. A single "
-    "CNN-GRU architecture is trained two ways — federated (Flower + FedAvg "
-    "across virtual Ray actors holding an IID partition) and centralized on "
+    "CNN-GRU architecture is trained two ways — federated (Flower + Ray actors "
+    "holding an IID partition; saved model trained with FedAvg, code also "
+    "supports FedProx via proximal_mu) and centralized on "
     "the full training split — so the two training paradigms can be compared "
     "side by side on identical held-out data. Predictions are explained with "
     "SHAP. This demonstrates simulated federated learning and data locality: "
@@ -759,30 +760,34 @@ def render_comparison_tab(config: dict) -> None:
             results_dir, "federated_confusion_matrix.png"
         )
 
-        required = [
-            comparison_path,
-            size_path,
-            convergence_path,
-            centralized_cm,
-            federated_cm,
-        ]
-        missing = [path for path in required if not os.path.exists(path)]
-        if missing:
-            raise FileNotFoundError(missing[0])
+        if os.path.exists(comparison_path):
+            st.subheader("Comparison table")
+            st.dataframe(pd.read_csv(comparison_path))
+        else:
+            st.warning(f"Missing comparison table: {comparison_path}")
 
-        st.subheader("Comparison table")
-        st.dataframe(pd.read_csv(comparison_path))
+        if os.path.exists(size_path):
+            st.subheader("Model size comparison")
+            st.dataframe(pd.read_csv(size_path))
+        else:
+            st.warning(f"Missing model size comparison: {size_path}")
 
-        st.subheader("Model size comparison")
-        st.dataframe(pd.read_csv(size_path))
-
-        st.subheader("Convergence")
-        st.image(convergence_path)
+        if os.path.exists(convergence_path):
+            st.subheader("Convergence")
+            st.image(convergence_path)
+        else:
+            st.warning(f"Missing convergence plot: {convergence_path}")
 
         st.subheader("Confusion matrices")
         left, right = st.columns(2)
-        left.image(centralized_cm, caption="Centralized")
-        right.image(federated_cm, caption="Federated")
+        if os.path.exists(centralized_cm):
+            left.image(centralized_cm, caption="Centralized")
+        else:
+            left.warning(f"Missing centralized confusion matrix: {centralized_cm}")
+        if os.path.exists(federated_cm):
+            right.image(federated_cm, caption="Federated")
+        else:
+            right.warning(f"Missing federated confusion matrix: {federated_cm}")
 
         st.subheader("All model results")
         comp_df = pd.read_csv(comparison_path).set_index("Model")
@@ -981,11 +986,14 @@ def render_explainability_tab(config: dict) -> None:
         )
 
         summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
+        st.subheader("Global explanation")
         if os.path.exists(summary_path):
-            st.subheader("Global explanation")
             st.image(summary_path, caption="SHAP summary plot", use_column_width=True)
         else:
-            raise FileNotFoundError(summary_path)
+            st.warning(
+                f"Global SHAP summary plot not found at '{summary_path}'. "
+                "Run experiments/run_explainability.py to generate it."
+            )
 
     except CheckpointLoadError as exc:
         st.error(f"Model checkpoint could not be loaded: {exc}")
@@ -1032,7 +1040,7 @@ def _load_inference_bundle(artifacts_dir: str) -> dict:
     return load_inference_artifacts(config)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def _predict_uploaded_file(
     file_bytes: bytes,
     artifacts_dir: str,
@@ -1073,7 +1081,16 @@ def _predict_uploaded_file(
 
     artifacts = _load_inference_bundle(artifacts_dir)
     model = _load_model(model_path)
-    frame = pd.read_csv(io.BytesIO(file_bytes), low_memory=False)
+    try:
+        frame = pd.read_csv(io.BytesIO(file_bytes), low_memory=False)
+    except pd.errors.EmptyDataError as exc:
+        raise InvalidInputError(
+            "The uploaded CSV file is empty (no columns or rows found)."
+        ) from exc
+    except (pd.errors.ParserError, UnicodeDecodeError) as exc:
+        raise InvalidInputError(
+            f"The uploaded file could not be parsed as a UTF-8 CSV: {exc}"
+        ) from exc
 
     # The same entry point the non-cached path used — no second prediction
     # implementation.

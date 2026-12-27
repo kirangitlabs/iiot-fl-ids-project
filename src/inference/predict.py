@@ -22,7 +22,7 @@ Three rules this module exists to honour
    reshaping logic written out again here.
 
 2. **Feature order comes from ``feature_names.pkl``, never from the upload.**
-   The final frame is reindexed onto the persisted 88-column order before it
+   The final frame is reindexed onto the persisted feature order before it
    reaches the model, so a user's column ordering is irrelevant and a silently
    transposed feature vector is impossible.
 
@@ -311,7 +311,10 @@ def validate_uploaded_dataframe(df: pd.DataFrame, artifacts: dict) -> tuple:
         working[numeric_columns] = working[numeric_columns].apply(
             pd.to_numeric, errors="coerce"
         )
-        valid_mask = working[numeric_columns].notna().all(axis=1).to_numpy()
+        # Reject both NaN (missing/unparseable) and inf/-inf values.
+        valid_mask = np.isfinite(
+            working[numeric_columns].to_numpy(dtype=float)
+        ).all(axis=1)
     else:
         valid_mask = np.ones(len(working), dtype=bool)
 

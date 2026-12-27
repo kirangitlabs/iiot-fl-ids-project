@@ -610,3 +610,21 @@ class TestWithPersistedArtifacts:
         )
         assert X.dtype == np.float32
         assert not np.isnan(X).any()
+
+    def test_inf_and_neg_inf_rows_are_rejected(self, real_artifacts):
+        """Rows containing inf or -inf in a numeric column are flagged invalid."""
+        df = pd.read_csv("data/demo_mixed_classes.csv", low_memory=False)
+        assert len(df) >= 3
+        numeric_col = real_artifacts["numeric_columns"][0]
+        df[numeric_col] = pd.to_numeric(df[numeric_col], errors="coerce")
+        df.loc[0, numeric_col] = np.inf
+        df.loc[1, numeric_col] = -np.inf
+
+        valid, report = validate_uploaded_dataframe(df, real_artifacts)
+
+        assert 1 in report["invalid_row_numbers"]
+        assert 2 in report["invalid_row_numbers"]
+        assert report["num_valid_rows"] == len(df) - 2
+        assert len(valid) == len(df) - 2
+        assert 1 not in report["row_numbers"].tolist()
+        assert 2 not in report["row_numbers"].tolist()

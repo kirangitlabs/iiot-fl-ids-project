@@ -520,6 +520,15 @@ carry no dedicated automated coverage beyond the SHAP paths exercised by
 - **Single dataset, single architecture.** Results are specific to Edge-IIoTset and to
   this one CNN-GRU; no cross-dataset or cross-architecture generalisation is claimed.
 - **CPU-only determinism.** See Reproducibility above.
+- **HTTP payload leakage in one-hot features.** `http.referer` and `http.request.version`
+  were not included in `dataset.drop_columns`, so `outputs/artifacts/feature_names.pkl`
+  contains 18 `http.referer_*` / `http.request.version_*` one-hot columns including literal
+  exploit payload strings (e.g., Shellshock, XSS, RFI). A Random Forest leakage check
+  (`outputs/results/leakage_check/`) dropping those 18 columns in memory (70 features kept)
+  scored `0.9822` accuracy / `0.9362` macro F1 vs. `0.9887` accuracy / `0.9567` macro F1
+  with all 88 features (largest recall drops: `DDoS_HTTP` `0.9507 → 0.8046`, `XSS`
+  `0.8779 → 0.8039`, `SQL_injection` `0.8952 → 0.8576`). **Other models were not retested**
+  without these columns.
 
 ## Documentation
 
