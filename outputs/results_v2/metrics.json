@@ -1,0 +1,85 @@
+{
+  "dataset": "data/processed_v2/edge_iiotset_processed_66f.parquet",
+  "artifacts": "outputs/artifacts_v2",
+  "num_features": 66,
+  "num_train_rows": 1245087,
+  "num_test_rows": 389090,
+  "seed": 42,
+  "models": {
+    "random_forest": {
+      "num_features_used": 66,
+      "model_path": "/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/random_forest_v2.joblib",
+      "train_time_sec": 79.61,
+      "converged": true,
+      "convergence_warnings": [],
+      "accuracy": 0.980514,
+      "macro_f1": 0.931057,
+      "weighted_f1": 0.980358,
+      "binary": {
+        "TN": 279916,
+        "FP": 9,
+        "FN": 878,
+        "TP": 108287,
+        "false_alarm_rate": 3.2151469143520586e-05,
+        "attack_detection_rate": 0.991957129116475,
+        "missed_attack_rate": 0.00804287088352494
+      },
+      "per_class_recall": {
+        "Backdoor": 0.984,
+        "DDoS_HTTP": 0.8036,
+        "DDoS_ICMP": 1.0,
+        "DDoS_TCP": 0.9999,
+        "DDoS_UDP": 1.0,
+        "Fingerprinting": 0.8772,
+        "MITM": 1.0,
+        "Normal": 1.0,
+        "Password": 0.8028,
+        "Port_Scanning": 0.9997,
+        "Ransomware": 0.9226,
+        "SQL_injection": 0.8573,
+        "Uploading": 0.8731,
+        "Vulnerability_scanner": 0.9645,
+        "XSS": 0.7668
+      }
+    },
+    "logistic_regression": {
+      "num_features_used": 66,
+      "model_path": "/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/logistic_regression_v2.joblib",
+      "train_time_sec": 1294.4,
+      "converged": true,
+      "convergence_warnings": [],
+      "accuracy": 0.459966,
+      "macro_f1": 0.381248,
+      "weighted_f1": 0.560857,
+      "binary": {
+        "TN": 108618,
+        "FP": 171307,
+        "FN": 327,
+        "TP": 108838,
+        "false_alarm_rate": 0.6119746360632312,
+        "attack_detection_rate": 0.9970045344203728,
+        "missed_attack_rate": 0.0029954655796271697
+      },
+      "per_class_recall": {
+        "Backdoor": 0.7122,
+        "DDoS_HTTP": 0.4391,
+        "DDoS_ICMP": 0.9589,
+        "DDoS_TCP": 0.8954,
+        "DDoS_UDP": 0.9806,
+        "Fingerprinting": 0.8187,
+        "MITM": 1.0,
+        "Normal": 0.388,
+        "Password": 0.116,
+        "Port_Scanning": 0.5049,
+        "Ransomware": 0.2621,
+        "SQL_injection": 0.366,
+        "Uploading": 0.0664,
+        "Vulnerability_scanner": 0.8396,
+        "XSS": 0.1072
+      },
+      "n_iter": [
+        1008
+      ]
+    }
+  }
+}
