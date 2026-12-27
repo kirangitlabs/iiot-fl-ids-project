@@ -784,6 +784,105 @@ def render_comparison_tab(config: dict) -> None:
         left.image(centralized_cm, caption="Centralized")
         right.image(federated_cm, caption="Federated")
 
+        st.subheader("All model results")
+        comp_df = pd.read_csv(comparison_path).set_index("Model")
+        ml_path = os.path.join(results_dir, "baselines", "metrics.json")
+        cnn1d_path = os.path.join(results_dir, "baselines", "dl", "cnn1d_metrics.json")
+        gru_path = os.path.join(results_dir, "baselines", "dl", "gru_only_metrics.json")
+        fed4_path = os.path.join(results_dir, "federated_4c_10r", "metrics.json")
+
+        if all(os.path.exists(p) for p in (ml_path, cnn1d_path, gru_path, fed4_path)):
+            with open(ml_path, "r", encoding="utf-8") as fh:
+                ml_metrics = json.load(fh)["metrics"]
+            with open(cnn1d_path, "r", encoding="utf-8") as fh:
+                cnn1d_metrics = json.load(fh)
+            with open(gru_path, "r", encoding="utf-8") as fh:
+                gru_metrics = json.load(fh)
+            with open(fed4_path, "r", encoding="utf-8") as fh:
+                fed4_metrics = json.load(fh)
+
+            all_rows = [
+                {
+                    "Model": "Random Forest (100 trees)",
+                    "Accuracy": ml_metrics["random_forest"]["accuracy"],
+                    "Macro F1": ml_metrics["random_forest"]["f1_macro"],
+                    "Weighted F1": ml_metrics["random_forest"]["f1_weighted"],
+                    "Macro Recall": ml_metrics["random_forest"]["recall_macro"],
+                    "Loss": ml_metrics["random_forest"]["loss"],
+                    "Train Time (s)": ml_metrics["random_forest"]["train_time_sec"],
+                },
+                {
+                    "Model": "Centralized CNN-GRU",
+                    "Accuracy": comp_df.loc["Centralized", "Accuracy"],
+                    "Macro F1": comp_df.loc["Centralized", "F1_Macro"],
+                    "Weighted F1": comp_df.loc["Centralized", "F1_Weighted"],
+                    "Macro Recall": comp_df.loc["Centralized", "Recall_Macro"],
+                    "Loss": comp_df.loc["Centralized", "Loss"],
+                    "Train Time (s)": comp_df.loc["Centralized", "Training_Time_Seconds"],
+                },
+                {
+                    "Model": "Logistic Regression",
+                    "Accuracy": ml_metrics["logistic_regression"]["accuracy"],
+                    "Macro F1": ml_metrics["logistic_regression"]["f1_macro"],
+                    "Weighted F1": ml_metrics["logistic_regression"]["f1_weighted"],
+                    "Macro Recall": ml_metrics["logistic_regression"]["recall_macro"],
+                    "Loss": ml_metrics["logistic_regression"]["loss"],
+                    "Train Time (s)": ml_metrics["logistic_regression"]["train_time_sec"],
+                },
+                {
+                    "Model": "FedAvg CNN-GRU (2c x 5r)",
+                    "Accuracy": comp_df.loc["Federated", "Accuracy"],
+                    "Macro F1": comp_df.loc["Federated", "F1_Macro"],
+                    "Weighted F1": comp_df.loc["Federated", "F1_Weighted"],
+                    "Macro Recall": comp_df.loc["Federated", "Recall_Macro"],
+                    "Loss": comp_df.loc["Federated", "Loss"],
+                    "Train Time (s)": comp_df.loc["Federated", "Training_Time_Seconds"],
+                },
+                {
+                    "Model": "FedAvg CNN-GRU (4c x 10r)",
+                    "Accuracy": fed4_metrics["accuracy"],
+                    "Macro F1": fed4_metrics["f1_macro"],
+                    "Weighted F1": fed4_metrics["f1_weighted"],
+                    "Macro Recall": fed4_metrics["recall_macro"],
+                    "Loss": fed4_metrics["loss"],
+                    "Train Time (s)": fed4_metrics["training_time_seconds"],
+                },
+                {
+                    "Model": "GRU-only",
+                    "Accuracy": gru_metrics["accuracy"],
+                    "Macro F1": gru_metrics["f1_macro"],
+                    "Weighted F1": gru_metrics["f1_weighted"],
+                    "Macro Recall": gru_metrics["recall_macro"],
+                    "Loss": gru_metrics["loss"],
+                    "Train Time (s)": gru_metrics["train_time_sec"],
+                },
+                {
+                    "Model": "CNN-1D",
+                    "Accuracy": cnn1d_metrics["accuracy"],
+                    "Macro F1": cnn1d_metrics["f1_macro"],
+                    "Weighted F1": cnn1d_metrics["f1_weighted"],
+                    "Macro Recall": cnn1d_metrics["recall_macro"],
+                    "Loss": cnn1d_metrics["loss"],
+                    "Train Time (s)": cnn1d_metrics["train_time_sec"],
+                },
+            ]
+            st.dataframe(pd.DataFrame(all_rows), use_container_width=True)
+            st.caption(
+                "Note: Live Prediction uses the 2-client FedAvg model "
+                "(federated_global_model_keras215_v2.h5). GRU-only failed to learn "
+                "(predicted only Normal and DDoS_HTTP), and CNN-1D underfit."
+            )
+
+        comp_img_dir = os.path.join(results_dir, "comparison")
+        for img_name, caption in (
+            ("accuracy_comparison.png", "Test Accuracy — All 7 Models"),
+            ("macro_f1_comparison.png", "Macro F1 — All 7 Models"),
+            ("per_class_recall_heatmap.png", "Per-Class Recall Heatmap — All 7 Models"),
+        ):
+            img_path = os.path.join(comp_img_dir, img_name)
+            if os.path.exists(img_path):
+                st.image(img_path, caption=caption, use_column_width=True)
+
     except FileNotFoundError:
         st.error(
             "Comparison results not found. "
