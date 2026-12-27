@@ -1,0 +1,33 @@
+{
+  "accuracy": 0.9821737901256778,
+  "precision_macro": 0.9411303074532557,
+  "recall_macro": 0.9320377851336556,
+  "f1_macro": 0.936232632869009,
+  "precision_weighted": 0.9822733676936652,
+  "recall_weighted": 0.9821737901256778,
+  "f1_weighted": 0.9821927531131176,
+  "loss": 0.16211833420533522,
+  "train_time_sec": 28.9681,
+  "predict_time_sec": 2.1322,
+  "dropped_features": [
+    "http.referer_() { _; } >_[$($())] { echo 93e4r0-CVE-2014-6278: true; echo;echo; }",
+    "http.referer_0",
+    "http.referer_0.0",
+    "http.referer_127.0.0.1",
+    "http.referer_TESTING_PURPOSES_ONLY",
+    "http.request.version_-a HTTP/1.1",
+    "http.request.version_-al&ABSOLUTE_PATH_STUDIP=http://cirt.net/rfiinc.txt?? HTTP/1.1",
+    "http.request.version_-al&_PHPLIB[libdir]=http://cirt.net/rfiinc.txt?? HTTP/1.1",
+    "http.request.version_/etc/passwd|?data=Download HTTP/1.1",
+    "http.request.version_0",
+    "http.request.version_0.0",
+    "http.request.version_> HTTP/1.1",
+    "http.request.version_By Dr HTTP/1.1",
+    "http.request.version_HTTP/1.0",
+    "http.request.version_HTTP/1.1",
+    "http.request.version_Src=javascript:alert('Vulnerable')><Img Src=\\\" HTTP/1.1",
+    "http.request.version_name=a><input name=i value=XSS>&lt;script>alert('Vulnerable')</script> HTTP/1.1",
+    "http.request.version_script>alert(1)/script><\\\" HTTP/1.1"
+  ],
+  "num_features_kept": 70
+}
