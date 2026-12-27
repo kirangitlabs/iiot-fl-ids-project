@@ -437,7 +437,7 @@ def _load_single_sample(
     )
 
 
-@st.cache_data
+@st.cache_data(max_entries=16)
 def _load_single_sample_cached(
     processed_path: str,
     signature: int,
@@ -499,8 +499,9 @@ def _score_single_sample(
 
 _PROJECT_DESCRIPTION = (
     "A simulation-only Industrial IoT intrusion detection system. A single "
-    "CNN-GRU architecture is trained two ways — federated (Flower + FedAvg "
-    "across virtual Ray actors holding an IID partition) and centralized on "
+    "CNN-GRU architecture is trained two ways — federated (Flower + Ray actors "
+    "holding an IID partition; saved model trained with FedAvg, code also "
+    "supports FedProx via proximal_mu) and centralized on "
     "the full training split — so the two training paradigms can be compared "
     "side by side on identical held-out data. Predictions are explained with "
     "SHAP. This demonstrates simulated federated learning and data locality: "
@@ -939,7 +940,7 @@ def _load_inference_bundle(artifacts_dir: str) -> dict:
     return load_inference_artifacts(config)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def _predict_uploaded_file(
     file_bytes: bytes,
     artifacts_dir: str,
