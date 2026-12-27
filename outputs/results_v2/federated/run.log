@@ -1,0 +1,41 @@
+2026-12-27 18:31:01.991257: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 18:31:02.182306: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-27 18:31:02.182538: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-27 18:31:02.214480: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-27 18:31:02.293256: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 18:31:02.294644: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-27 18:31:05.294635: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading 66-feature v2 dataset and artifacts...
+FedAvg v2: clients=4 (IID, sequential), rounds=10, local_epochs=1, proximal_mu=0.0, features=66, batch_size=128, seed=42
+Client shard sizes: [311272, 311272, 311272, 311271]
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  1/10 | time=354.3s | client_loss=2.7115 | client_acc=0.0854 | val_loss=2.6312 | val_acc=0.0854 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_01.h5
+Round  2/10 | time=380.6s | client_loss=2.6904 | client_acc=0.1080 | val_loss=2.5505 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_02.h5
+Round  3/10 | time=468.7s | client_loss=2.6890 | client_acc=0.1014 | val_loss=2.5697 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_03.h5
+Round  4/10 | time=335.4s | client_loss=2.6895 | client_acc=0.1106 | val_loss=2.5803 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_04.h5
+Round  5/10 | time=332.0s | client_loss=2.6903 | client_acc=0.1061 | val_loss=2.5748 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_05.h5
+Round  6/10 | time=335.0s | client_loss=2.6887 | client_acc=0.0978 | val_loss=2.5685 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_06.h5
+Round  7/10 | time=347.6s | client_loss=2.6892 | client_acc=0.1132 | val_loss=2.5805 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_07.h5
+Round  8/10 | time=359.8s | client_loss=2.6910 | client_acc=0.1179 | val_loss=2.6012 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_08.h5
+Round  9/10 | time=417.3s | client_loss=2.6906 | client_acc=0.1018 | val_loss=2.5864 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_09.h5
+Round 10/10 | time=420.8s | client_loss=2.6899 | client_acc=0.1030 | val_loss=2.6041 | val_acc=0.0852 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/rounds/round_10.h5
+
+DONE in 3751.55s | acc=0.0857 | macro_f1=0.0142 | FAR=0.881125 | TPR=1.000000 | FNR=0.000000
+Per-class recall:
+  Backdoor              : 0.0000
+  DDoS_HTTP             : 0.0000
+  DDoS_ICMP             : 0.0000
+  DDoS_TCP              : 0.0000
+  DDoS_UDP              : 0.0000
+  Fingerprinting        : 0.0000
+  MITM                  : 1.0000
+  Normal                : 0.1189
+  Password              : 0.0000
+  Port_Scanning         : 0.0000
+  Ransomware            : 0.0000
+  SQL_injection         : 0.0000
+  Uploading             : 0.0000
+  Vulnerability_scanner : 0.0000
+  XSS                   : 0.0000

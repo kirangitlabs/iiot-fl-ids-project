@@ -1,0 +1,42 @@
+{
+  "model": "federated_cnn_gru_fedavg_4c_10r_1e_v2",
+  "num_features": 66,
+  "num_clients": 4,
+  "partition": "IID",
+  "num_rounds": 10,
+  "local_epochs": 1,
+  "proximal_mu": 0.0,
+  "seed": 42,
+  "batch_size": 128,
+  "total_time_sec": 3751.55,
+  "model_path": "/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated/federated_cnn_gru_v2.h5",
+  "accuracy": 0.085708,
+  "macro_f1": 0.014193,
+  "weighted_f1": 0.152873,
+  "binary": {
+    "TN": 33276,
+    "FP": 246649,
+    "FN": 0,
+    "TP": 109165,
+    "false_alarm_rate": 0.8811253014200232,
+    "attack_detection_rate": 1.0,
+    "missed_attack_rate": 0.0
+  },
+  "per_class_recall": {
+    "Backdoor": 0.0,
+    "DDoS_HTTP": 0.0,
+    "DDoS_ICMP": 0.0,
+    "DDoS_TCP": 0.0,
+    "DDoS_UDP": 0.0,
+    "Fingerprinting": 0.0,
+    "MITM": 1.0,
+    "Normal": 0.1189,
+    "Password": 0.0,
+    "Port_Scanning": 0.0,
+    "Ransomware": 0.0,
+    "SQL_injection": 0.0,
+    "Uploading": 0.0,
+    "Vulnerability_scanner": 0.0,
+    "XSS": 0.0
+  }
+}
