@@ -311,7 +311,10 @@ def validate_uploaded_dataframe(df: pd.DataFrame, artifacts: dict) -> tuple:
         working[numeric_columns] = working[numeric_columns].apply(
             pd.to_numeric, errors="coerce"
         )
-        valid_mask = working[numeric_columns].notna().all(axis=1).to_numpy()
+        # Reject both NaN (missing/unparseable) and inf/-inf values.
+        valid_mask = np.isfinite(
+            working[numeric_columns].to_numpy(dtype=float)
+        ).all(axis=1)
     else:
         valid_mask = np.ones(len(working), dtype=bool)
 
