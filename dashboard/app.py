@@ -759,30 +759,34 @@ def render_comparison_tab(config: dict) -> None:
             results_dir, "federated_confusion_matrix.png"
         )
 
-        required = [
-            comparison_path,
-            size_path,
-            convergence_path,
-            centralized_cm,
-            federated_cm,
-        ]
-        missing = [path for path in required if not os.path.exists(path)]
-        if missing:
-            raise FileNotFoundError(missing[0])
+        if os.path.exists(comparison_path):
+            st.subheader("Comparison table")
+            st.dataframe(pd.read_csv(comparison_path))
+        else:
+            st.warning(f"Missing comparison table: {comparison_path}")
 
-        st.subheader("Comparison table")
-        st.dataframe(pd.read_csv(comparison_path))
+        if os.path.exists(size_path):
+            st.subheader("Model size comparison")
+            st.dataframe(pd.read_csv(size_path))
+        else:
+            st.warning(f"Missing model size comparison: {size_path}")
 
-        st.subheader("Model size comparison")
-        st.dataframe(pd.read_csv(size_path))
-
-        st.subheader("Convergence")
-        st.image(convergence_path)
+        if os.path.exists(convergence_path):
+            st.subheader("Convergence")
+            st.image(convergence_path)
+        else:
+            st.warning(f"Missing convergence plot: {convergence_path}")
 
         st.subheader("Confusion matrices")
         left, right = st.columns(2)
-        left.image(centralized_cm, caption="Centralized")
-        right.image(federated_cm, caption="Federated")
+        if os.path.exists(centralized_cm):
+            left.image(centralized_cm, caption="Centralized")
+        else:
+            left.warning(f"Missing centralized confusion matrix: {centralized_cm}")
+        if os.path.exists(federated_cm):
+            right.image(federated_cm, caption="Federated")
+        else:
+            right.warning(f"Missing federated confusion matrix: {federated_cm}")
 
     except FileNotFoundError:
         st.error(
@@ -881,11 +885,14 @@ def render_explainability_tab(config: dict) -> None:
         )
 
         summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
+        st.subheader("Global explanation")
         if os.path.exists(summary_path):
-            st.subheader("Global explanation")
             st.image(summary_path, caption="SHAP summary plot")
         else:
-            raise FileNotFoundError(summary_path)
+            st.warning(
+                f"Global SHAP summary plot not found at '{summary_path}'. "
+                "Run experiments/run_explainability.py to generate it."
+            )
 
     except CheckpointLoadError as exc:
         st.error(f"Model checkpoint could not be loaded: {exc}")
