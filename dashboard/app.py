@@ -1294,24 +1294,40 @@ def render_live_prediction_tab(config: dict) -> None:
                 use_container_width=True,
             )
 
+        def _on_live_upload_change() -> None:
+            if st.session_state.get("live_prediction_upload") is None:
+                st.session_state.pop("live_prediction_state", None)
+
         uploaded_file = st.file_uploader(
             "Network traffic CSV",
             type=["csv"],
             key="live_prediction_upload",
+            on_change=_on_live_upload_change,
         )
 
-        if uploaded_file is None:
+        if uploaded_file is not None:
+            model_path = resolve_federated_model_path(config, models_dir)
+            # Cached on the uploaded bytes, so choosing a row to explain re-runs
+            # the SHAP step only — not the prediction over the whole file.
+            with st.spinner("Predicting uploaded rows..."):
+                results, report, X_uploaded = _predict_uploaded_file(
+                    uploaded_file.getvalue(), artifacts_dir, model_path
+                )
+            st.session_state["live_prediction_state"] = {
+                "file_name": uploaded_file.name,
+                "results": results,
+                "report": report,
+                "X_uploaded": X_uploaded,
+            }
+        elif "live_prediction_state" in st.session_state:
+            saved = st.session_state["live_prediction_state"]
+            results = saved["results"]
+            report = saved["report"]
+            X_uploaded = saved["X_uploaded"]
+            st.caption(f"Showing last uploaded file: `{saved['file_name']}`")
+        else:
             st.info("Upload a CSV file to generate predictions.")
             return
-
-        model_path = resolve_federated_model_path(config, models_dir)
-
-        # Cached on the uploaded bytes, so choosing a row to explain re-runs
-        # the SHAP step only — not the prediction over the whole file.
-        with st.spinner("Predicting uploaded rows..."):
-            results, report, X_uploaded = _predict_uploaded_file(
-                uploaded_file.getvalue(), artifacts_dir, model_path
-            )
 
         st.subheader("Summary")
         attack_count = int((results["status"] == "Attack").sum())
@@ -1390,34 +1406,27 @@ def main() -> None:
 
     st.title(config["dashboard"]["title"])
 
-    overview, explorer, comparison, explainability, live_prediction = st.tabs(
+    section = st.sidebar.radio(
+        "Navigation",
         [
             "Project Overview",
             "Dataset & Model Explorer",
             "FL vs. Centralized",
             "Explainability",
             "Live Prediction",
-        ]
+        ],
+        key="active_section",
     )
 
-    # Tab 1
-    with overview:
+    if section == "Project Overview":
         render_overview_tab(config)
-
-    # Tab 2
-    with explorer:
+    elif section == "Dataset & Model Explorer":
         render_explorer_tab(config)
-
-    # Tab 3
-    with comparison:
+    elif section == "FL vs. Centralized":
         render_comparison_tab(config)
-
-    # Tab 4
-    with explainability:
+    elif section == "Explainability":
         render_explainability_tab(config)
-
-    # Tab 5
-    with live_prediction:
+    elif section == "Live Prediction":
         render_live_prediction_tab(config)
 
 
