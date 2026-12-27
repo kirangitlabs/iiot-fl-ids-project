@@ -973,7 +973,16 @@ def _predict_uploaded_file(
 
     artifacts = _load_inference_bundle(artifacts_dir)
     model = _load_model(model_path)
-    frame = pd.read_csv(io.BytesIO(file_bytes), low_memory=False)
+    try:
+        frame = pd.read_csv(io.BytesIO(file_bytes), low_memory=False)
+    except pd.errors.EmptyDataError as exc:
+        raise InvalidInputError(
+            "The uploaded CSV file is empty (no columns or rows found)."
+        ) from exc
+    except (pd.errors.ParserError, UnicodeDecodeError) as exc:
+        raise InvalidInputError(
+            f"The uploaded file could not be parsed as a UTF-8 CSV: {exc}"
+        ) from exc
 
     # The same entry point the non-cached path used — no second prediction
     # implementation.
