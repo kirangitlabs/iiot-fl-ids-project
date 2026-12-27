@@ -194,13 +194,31 @@ federated recall are:
 
 This is an architectural data-locality observation, **not** a privacy guarantee.
 
-### Additional baselines status
+### Full model comparison (`outputs/results/`, same 389,090 test rows)
 
-- **FedProx:** Code exists (`src/federated/`), **no full training results** saved.
-- **Logistic Regression & Random Forest:** Baseline script added
-  (`experiments/run_ml_baselines.py`); **full results pending** (only a `--sample 5000`
-  trial was run).
-- **GRU-only baseline:** **Not implemented.**
+| Model | Accuracy | Macro F1 | Weighted F1 | Macro Recall | Loss | Train Time (s) |
+|---|---:|---:|---:|---:|---:|---:|
+| **Random Forest** (100 trees) | 0.9887 | 0.9567 | 0.9887 | 0.9534 | 0.0692 | 27.52 |
+| **Centralized CNN-GRU** | 0.9564 | 0.8075 | 0.9540 | 0.8333 | 0.0995 | 898.11 |
+| **Logistic Regression** (`max_iter=1000`) | 0.9333 | 0.6879 | 0.9355 | 0.7260 | 0.1398 | 1237.11 |
+| **FedAvg CNN-GRU (2c × 5r × 1e)** | 0.8861 | 0.5261 | 0.8829 | 0.6073 | 0.2291 | 4757.61 |
+| **FedAvg CNN-GRU (4c × 10r × 1e)** | 0.8834 | 0.5172 | 0.8779 | 0.5842 | 0.2113 | 6101.13 |
+| **GRU-only** (`23,119` params) | 0.7444 | 0.0776 | 0.7235 | 0.1333 | 0.7115 | 4049.96 |
+| **CNN-1D** (`10,511` params) | 0.3906 | 0.2370 | 0.4800 | 0.3732 | 1.6046 | 470.97 |
+
+Training times were recorded on different machines or runs and are not directly comparable.
+
+Key observations:
+- **Random Forest performed best** overall (`0.9887` accuracy, `0.9567` macro F1, `27.52s` train time).
+- **GRU-only failed to learn** — it collapsed to predicting only `Normal` and `DDoS_HTTP` (`0.0000` recall on the other 13 classes).
+- **CNN-1D underfit** — stopped after 5 epochs with best `val_loss=1.6056` and `0.3906` test accuracy.
+- **Logistic Regression did not converge** at `max_iter=1000` (`lbfgs` hit the iteration limit).
+- The **dashboard uses the 2-client model** (`outputs/models/federated_global_model_keras215_v2.h5`).
+- The **4-client × 10-round FedAvg run did not improve overall accuracy (`0.8834` vs `0.8861`) or macro F1 (`0.5172` vs `0.5261`)** over the 2-client × 5-round run (`Ransomware` recall fell to `0.0000` and `DDoS_ICMP` to `0.0015`).
+- **FedProx:** Code exists (`src/federated/`), with **no full training results** saved.
+
+Detailed baseline outputs are stored in `outputs/results/baselines/`,
+`outputs/results/baselines/dl/`, and `outputs/results/federated_4c_10r/`.
 
 ### Evaluation artifacts
 
