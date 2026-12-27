@@ -1,0 +1,110 @@
+2026-12-27 15:41:07.183229: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 15:41:07.281593: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-27 15:41:07.281659: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-27 15:41:07.286637: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-27 15:41:07.306947: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 15:41:07.307564: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-27 15:41:08.931009: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading 66-feature v2 dataset and artifacts...
+Confirmed shapes: X_train=(1245087, 66, 1), X_val=(311272, 66, 1), X_test=(389090, 66, 1), classes=15, batch_size=128, max_epochs=20, patience=3, seed=42
+Epoch 1/20
+
+Epoch 1: val_loss improved from inf to 2.48666, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+9728/9728 - 316s - loss: 2.6960 - accuracy: 0.1123 - val_loss: 2.4867 - val_accuracy: 0.1111 - 316s/epoch - 32ms/step
+Epoch 2/20
+
+Epoch 2: val_loss improved from 2.48666 to 2.46866, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 313s - loss: 2.6923 - accuracy: 0.1268 - val_loss: 2.4687 - val_accuracy: 0.0900 - 313s/epoch - 32ms/step
+Epoch 3/20
+
+Epoch 3: val_loss did not improve from 2.46866
+9728/9728 - 324s - loss: 2.6955 - accuracy: 0.1072 - val_loss: 2.5368 - val_accuracy: 0.0953 - 324s/epoch - 33ms/step
+Epoch 4/20
+
+Epoch 4: val_loss did not improve from 2.46866
+9728/9728 - 345s - loss: 2.6966 - accuracy: 0.1088 - val_loss: 2.5626 - val_accuracy: 0.0852 - 345s/epoch - 35ms/step
+Epoch 5/20
+
+Epoch 5: val_loss improved from 2.46866 to 1.21051, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 320s - loss: 1.9090 - accuracy: 0.3121 - val_loss: 1.2105 - val_accuracy: 0.5046 - 320s/epoch - 33ms/step
+Epoch 6/20
+
+Epoch 6: val_loss improved from 1.21051 to 0.98963, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 321s - loss: 1.1681 - accuracy: 0.5863 - val_loss: 0.9896 - val_accuracy: 0.6196 - 321s/epoch - 33ms/step
+Epoch 7/20
+
+Epoch 7: val_loss did not improve from 0.98963
+9728/9728 - 320s - loss: 0.9845 - accuracy: 0.6725 - val_loss: 1.0758 - val_accuracy: 0.5918 - 320s/epoch - 33ms/step
+Epoch 8/20
+
+Epoch 8: val_loss improved from 0.98963 to 0.72406, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 327s - loss: 0.8884 - accuracy: 0.7156 - val_loss: 0.7241 - val_accuracy: 0.7268 - 327s/epoch - 34ms/step
+Epoch 9/20
+
+Epoch 9: val_loss improved from 0.72406 to 0.63323, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 342s - loss: 0.8348 - accuracy: 0.7380 - val_loss: 0.6332 - val_accuracy: 0.7684 - 342s/epoch - 35ms/step
+Epoch 10/20
+
+Epoch 10: val_loss improved from 0.63323 to 0.58545, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 2492s - loss: 0.7886 - accuracy: 0.7465 - val_loss: 0.5855 - val_accuracy: 0.7950 - 2492s/epoch - 256ms/step
+Epoch 11/20
+
+Epoch 11: val_loss improved from 0.58545 to 0.53020, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 513s - loss: 0.7702 - accuracy: 0.7504 - val_loss: 0.5302 - val_accuracy: 0.7948 - 513s/epoch - 53ms/step
+Epoch 12/20
+
+Epoch 12: val_loss improved from 0.53020 to 0.52889, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 401s - loss: 0.7306 - accuracy: 0.7712 - val_loss: 0.5289 - val_accuracy: 0.8017 - 401s/epoch - 41ms/step
+Epoch 13/20
+
+Epoch 13: val_loss improved from 0.52889 to 0.48899, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 380s - loss: 0.7051 - accuracy: 0.7767 - val_loss: 0.4890 - val_accuracy: 0.8200 - 380s/epoch - 39ms/step
+Epoch 14/20
+
+Epoch 14: val_loss did not improve from 0.48899
+9728/9728 - 363s - loss: 0.6982 - accuracy: 0.7850 - val_loss: 0.5053 - val_accuracy: 0.8087 - 363s/epoch - 37ms/step
+Epoch 15/20
+
+Epoch 15: val_loss did not improve from 0.48899
+9728/9728 - 371s - loss: 0.6833 - accuracy: 0.7915 - val_loss: 0.5242 - val_accuracy: 0.7973 - 371s/epoch - 38ms/step
+Epoch 16/20
+
+Epoch 16: val_loss improved from 0.48899 to 0.48729, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 451s - loss: 0.6712 - accuracy: 0.7901 - val_loss: 0.4873 - val_accuracy: 0.8235 - 451s/epoch - 46ms/step
+Epoch 17/20
+
+Epoch 17: val_loss did not improve from 0.48729
+9728/9728 - 398s - loss: 0.6734 - accuracy: 0.7969 - val_loss: 0.5011 - val_accuracy: 0.8179 - 398s/epoch - 41ms/step
+Epoch 18/20
+
+Epoch 18: val_loss improved from 0.48729 to 0.46997, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 409s - loss: 0.6428 - accuracy: 0.8024 - val_loss: 0.4700 - val_accuracy: 0.8303 - 409s/epoch - 42ms/step
+Epoch 19/20
+
+Epoch 19: val_loss did not improve from 0.46997
+9728/9728 - 384s - loss: 0.6522 - accuracy: 0.7998 - val_loss: 0.4978 - val_accuracy: 0.8035 - 384s/epoch - 40ms/step
+Epoch 20/20
+
+Epoch 20: val_loss improved from 0.46997 to 0.44698, saving model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5
+9728/9728 - 370s - loss: 0.6424 - accuracy: 0.8038 - val_loss: 0.4470 - val_accuracy: 0.8246 - 370s/epoch - 38ms/step
+
+DONE in 7380.76s | epochs=20 | acc=0.8242 | macro_f1=0.5708 | FAR=0.135147 | TPR=0.985829 | FNR=0.014171
+Per-class recall:
+  Backdoor              : 0.9319
+  DDoS_HTTP             : 0.7090
+  DDoS_ICMP             : 0.9793
+  DDoS_TCP              : 0.3444
+  DDoS_UDP              : 0.9775
+  Fingerprinting        : 0.8070
+  MITM                  : 1.0000
+  Normal                : 0.8649
+  Password              : 0.1420
+  Port_Scanning         : 0.9980
+  Ransomware            : 0.9412
+  SQL_injection         : 0.5574
+  Uploading             : 0.3794
+  Vulnerability_scanner : 0.8890
+  XSS                   : 0.6377
