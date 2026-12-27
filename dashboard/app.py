@@ -15,7 +15,7 @@ permits: ``prepare_model_ready_data`` and ``explain_single_prediction``.
 
 **Per-tab isolation.** Every tab loads its own artifacts inside its own
 ``try``/``except`` and reports a missing artifact with ``st.error``. Deleting
-one artifact degrades exactly one tab; the other three still render
+one artifact degrades exactly one tab; the other four still render
 (SDS Section 21 Milestone 10 tests precisely this).
 
 **Background sampling is never performed here.** Tab 4's

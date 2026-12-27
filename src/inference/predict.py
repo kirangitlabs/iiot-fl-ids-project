@@ -22,7 +22,7 @@ Three rules this module exists to honour
    reshaping logic written out again here.
 
 2. **Feature order comes from ``feature_names.pkl``, never from the upload.**
-   The final frame is reindexed onto the persisted 88-column order before it
+   The final frame is reindexed onto the persisted feature order before it
    reaches the model, so a user's column ordering is irrelevant and a silently
    transposed feature vector is impossible.
 
