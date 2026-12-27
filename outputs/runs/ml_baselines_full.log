@@ -1,0 +1,18 @@
+2026-12-26 19:51:18.633841: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-26 19:51:18.690079: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-26 19:51:18.690139: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-26 19:51:18.691394: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-26 19:51:18.699763: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-26 19:51:18.700063: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-26 19:51:20.058019: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading processed dataset from 'data/processed/edge_iiotset_processed.parquet' ...
+Data loaded — classes=15 | features=88 | train=1245087/1245087 | test=389090/389090 | seed=42
+
+Training logistic_regression ...
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/joblib/externals/loky/backend/resource_tracker.py:444: UserWarning: resource_tracker: There appear to be 2 leaked file objects to clean up at shutdown: {'/dev/shm/joblib_memmapping_folder_18155_d83bec1460c24388b6988fd27c01e1f9_cab7f43826b747ddbd6180974b9e7dd7/18155-139693184060672-c24227b101574325ad8dee9b7eed6c17.pkl': 2, '/dev/shm/joblib_memmapping_folder_18155_d83bec1460c24388b6988fd27c01e1f9_cab7f43826b747ddbd6180974b9e7dd7/18155-139693184060672-4b968c2d93cb42ffb951c438b2f43070.pkl': 2}
+  warnings.warn(
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/joblib/externals/loky/backend/resource_tracker.py:444: UserWarning: resource_tracker: There appear to be 10 leaked semlock objects to clean up at shutdown: {'/loky-18155-ys7a9hvj': 1, '/loky-18155-il0ej87w': 1, '/loky-18155-zpguz1zv': 1, '/loky-18155-3hte3gfs': 1, '/loky-18155-_l78esi0': 1, '/loky-18155-qihfxnt9': 1, '/loky-18155-9h690bev': 1, '/loky-18155-dcmdqjsj': 1, '/loky-18155-ht_k0lov': 1, '/loky-18155-4d7dpu7j': 1}
+  warnings.warn(
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/joblib/externals/loky/backend/resource_tracker.py:444: UserWarning: resource_tracker: There appear to be 2 leaked folder objects to clean up at shutdown: {'/dev/shm/joblib_memmapping_folder_18155_d83bec1460c24388b6988fd27c01e1f9_0d7e5acc5a314b41ae5fdfeaf3dcaa9c': 1, '/dev/shm/joblib_memmapping_folder_18155_d83bec1460c24388b6988fd27c01e1f9_cab7f43826b747ddbd6180974b9e7dd7': 1}
+  warnings.warn(

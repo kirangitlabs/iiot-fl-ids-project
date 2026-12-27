@@ -1,0 +1,262 @@
+2026-12-27 05:31:31.075237: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 05:31:31.137745: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-27 05:31:31.137832: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-27 05:31:31.139658: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-27 05:31:31.149626: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 05:31:31.150000: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-27 05:31:32.594705: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/ray/_private/parameter.py:4: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+EFFECTIVE_SETTINGS={
+  "seed": 42,
+  "architecture": "cnn_gru",
+  "run_dir": "outputs/runs/fedavg_4c_10r_1e",
+  "canonical": false,
+  "batch_size": 128,
+  "use_class_weights": true,
+  "federated": {
+    "num_clients": 4,
+    "num_rounds": 10,
+    "local_epochs": 1,
+    "partition_strategy": "iid",
+    "min_available_clients": 4,
+    "min_fit_clients": 4,
+    "min_evaluate_clients": 4,
+    "proximal_mu": 0.0,
+    "run_dir": "outputs/runs/fedavg_4c_10r_1e",
+    "ray_num_cpus": 2,
+    "client_num_cpus": 2
+  }
+}
+2026-12-27 05:31:35 [INFO] federated_training_20261227_053135: === run_federated_simulation starting ===
+2026-12-27 05:31:35 [INFO] federated_training_20261227_053135: Run profile: FULL_EXPERIMENT
+2026-12-27 05:31:35 [INFO] federated_training_20261227_053135: Federated config summary — architecture=cnn_gru | num_clients=4 | num_rounds=10 | local_epochs=1 | partition_strategy=iid | batch_size=128 | proximal_mu=0.0 (FedAvg-equivalent)
+2026-12-27 05:31:35 [INFO] federated_training_20261227_053135: Artifacts for this run go to 'outputs/runs/fedavg_4c_10r_1e/models' (models) and 'outputs/runs/fedavg_4c_10r_1e/results' (results); canonical artifacts are left untouched.
+2026-12-27 05:31:35 [INFO] federated_training_20261227_053135: Loading processed dataset from 'data/processed/edge_iiotset_processed.parquet'
+2026-12-27 05:31:39 [INFO] federated_training_20261227_053135: Processed dataset loaded: 1945449 rows x 89 columns
+2026-12-27 05:31:39 [INFO] federated_training_20261227_053135: Artifacts loaded — source train=1556359 rows | final train=1245087 rows | validation=311272 rows | test=389090 rows | features=88 (dropped=[]) | classes=15
+2026-12-27 05:31:40 [INFO] federated_training_20261227_053135: Shared class weights (balanced, final training rows only): {'Backdoor': 5.398, 'DDoS_HTTP': 2.6717, 'DDoS_ICMP': 1.909, 'DDoS_TCP': 2.5907, 'DDoS_UDP': 1.0669, 'Fingerprinting': 152.3042, 'MITM': 362.4707, 'Normal': 0.0927, 'Password': 2.5974, 'Port_Scanning': 6.4924, 'Ransomware': 13.3859, 'SQL_injection': 2.5517, 'Uploading': 3.5093, 'Vulnerability_scanner': 2.5926, 'XSS': 8.6079}
+2026-12-27 05:31:49 [INFO] federated_training_20261227_053135: Partitioned final training rows into 4 IID shards — sizes=[311272, 311272, 311272, 311271] | shared validation split=311272 rows | test split=389090 rows (evaluated once, after the last round)
+2026-12-27 05:31:49 [INFO] federated_training_20261227_053135: Client data cache enabled — each client's tensors are built once per simulation, not once per message.
+2026-12-27 05:31:49 [INFO] federated_training_20261227_053135: Server-side evaluation uses the FULL shared validation split (311272 rows).
+2026-12-27 05:31:49 [INFO] federated_training_20261227_053135: Starting Flower simulation — 4 clients x 10 rounds | ray_init_args={'ignore_reinit_error': True, 'include_dashboard': False, 'num_gpus': 0} | client_resources={'num_cpus': 2.0, 'num_gpus': 0.0}
+2026-12-27 05:31:49 [INFO] federated_training_20261227_053135: At most 2 client actor(s) will run concurrently — peak RAM is driven by this number, not by num_clients.
+[92mINFO [0m:      Starting Flower simulation, config: num_rounds=10, no round_timeout
+2026-12-27 05:31:53,516	INFO worker.py:1621 -- Started a local Ray instance.
+[92mINFO [0m:      Flower VCE: Ray initialized with resources: {'CPU': 4.0, 'node:__internal_head__': 1.0, 'node:192.168.0.2': 1.0, 'memory': 7966455399.0, 'object_store_memory': 3983227699.0}
+[92mINFO [0m:      Optimize your simulation with Flower VCE: https://flower.ai/docs/framework/how-to-run-simulations.html
+[92mINFO [0m:      Flower VCE: Resources for each Virtual Client: {'num_cpus': 2.0, 'num_gpus': 0.0}
+[92mINFO [0m:      Flower VCE: Creating VirtualClientEngineActorPool with 2 actors
+[92mINFO [0m:      [INIT]
+[92mINFO [0m:      Requesting initial parameters from one random client
+[2m[33m(raylet)[0m /home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/ray/_private/parameter.py:4: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2m[33m(raylet)[0m   import pkg_resources
+[2m[33m(raylet)[0m /home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/ray/_private/parameter.py:4: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2m[33m(raylet)[0m   import pkg_resources
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:57.694499: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:57.754064: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:57.754133: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:57.755691: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:57.765526: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:57.765865: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+[2m[36m(pid=91380)[0m To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+[2m[36m(pid=91380)[0m 2026-12-27 05:31:59.578682: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+[92mINFO [0m:      Received initial parameters from one random client
+[92mINFO [0m:      Evaluating initial global parameters
+2026-12-27 05:33:02 [INFO] federated_training_20261227_053135: Round 0 — SERVER-SIDE evaluation on the shared validation split: loss=2.722453 accuracy=0.007746 (311272 samples)
+[92mINFO [0m:      initial parameters (loss, other metrics): 2.7224528789520264, {'accuracy': 0.007745637092739344}
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 1]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 05:40:54 [INFO] federated_training_20261227_053135: Round 1 — SERVER-SIDE evaluation on the shared validation split: loss=0.777057 accuracy=0.719618 (311272 samples)
+[92mINFO [0m:      fit progress: (1, 0.7770569920539856, {'accuracy': 0.7196182012557983}, 471.2344611340013)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 2]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[2m[33m(raylet)[0m /home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/ray/_private/parameter.py:4: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2m[33m(raylet)[0m   import pkg_resources
+[2m[33m(raylet)[0m /home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/ray/_private/parameter.py:4: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+[2m[33m(raylet)[0m   import pkg_resources
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 05:50:10 [INFO] federated_training_20261227_053135: Round 2 — SERVER-SIDE evaluation on the shared validation split: loss=0.754413 accuracy=0.719618 (311272 samples)
+[92mINFO [0m:      fit progress: (2, 0.7544127106666565, {'accuracy': 0.7196182012557983}, 1028.062966333)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 3]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 06:02:09 [INFO] federated_training_20261227_053135: Round 3 — SERVER-SIDE evaluation on the shared validation split: loss=0.760498 accuracy=0.719618 (311272 samples)
+[92mINFO [0m:      fit progress: (3, 0.760498046875, {'accuracy': 0.7196182012557983}, 1647.3031437790014)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 4]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[2m[36m(raylet)[0m Spilled 2111 MiB, 4 objects, write throughput 131 MiB/s. Set RAY_verbose_spill_logs=0 to disable this message.
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 06:13:34 [INFO] federated_training_20261227_053135: Round 4 — SERVER-SIDE evaluation on the shared validation split: loss=0.766591 accuracy=0.719618 (311272 samples)
+[92mINFO [0m:      fit progress: (4, 0.7665914297103882, {'accuracy': 0.7196182012557983}, 2332.040462183999)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 5]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 06:23:13 [INFO] federated_training_20261227_053135: Round 5 — SERVER-SIDE evaluation on the shared validation split: loss=0.774461 accuracy=0.719618 (311272 samples)
+[92mINFO [0m:      fit progress: (5, 0.7744613885879517, {'accuracy': 0.7196182012557983}, 2910.962429793999)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 6]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 06:33:17 [INFO] federated_training_20261227_053135: Round 6 — SERVER-SIDE evaluation on the shared validation split: loss=0.792942 accuracy=0.719618 (311272 samples)
+[92mINFO [0m:      fit progress: (6, 0.7929421067237854, {'accuracy': 0.7196182012557983}, 3515.567325881002)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[2m[36m(raylet)[0m Spilled 4222 MiB, 8 objects, write throughput 175 MiB/s.
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 7]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 06:44:16 [INFO] federated_training_20261227_053135: Round 7 — SERVER-SIDE evaluation on the shared validation split: loss=0.660590 accuracy=0.720058 (311272 samples)
+[92mINFO [0m:      fit progress: (7, 0.6605901718139648, {'accuracy': 0.7200583219528198}, 4112.925850939002)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 8]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 06:53:32 [INFO] federated_training_20261227_053135: Round 8 — SERVER-SIDE evaluation on the shared validation split: loss=0.417937 accuracy=0.764264 (311272 samples)
+[92mINFO [0m:      fit progress: (8, 0.4179369807243347, {'accuracy': 0.7642640471458435}, 4668.704807263999)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 9]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 07:02:59 [INFO] federated_training_20261227_053135: Round 9 — SERVER-SIDE evaluation on the shared validation split: loss=0.249163 accuracy=0.874441 (311272 samples)
+[92mINFO [0m:      fit progress: (9, 0.2491632103919983, {'accuracy': 0.8744410276412964}, 5235.518668563)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [ROUND 10]
+[92mINFO [0m:      configure_fit: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_fit: received 4 results and 0 failures
+2026-12-27 07:11:20 [INFO] federated_training_20261227_053135: Round 10 — SERVER-SIDE evaluation on the shared validation split: loss=0.211384 accuracy=0.882784 (311272 samples)
+[92mINFO [0m:      fit progress: (10, 0.21138407289981842, {'accuracy': 0.8827841877937317}, 5736.318221432)
+[92mINFO [0m:      configure_evaluate: strategy sampled 4 clients (out of 4)
+[92mINFO [0m:      aggregate_evaluate: received 4 results and 0 failures
+[92mINFO [0m:      
+[92mINFO [0m:      [SUMMARY]
+[92mINFO [0m:      Run finished 10 rounds in 5866.91s
+[92mINFO [0m:      History (loss, distributed):
+[92mINFO [0m:      	('\tround 1: 0.7770569920539856\n'
+[92mINFO [0m:      	 '\tround 2: 0.7544127106666565\n'
+[92mINFO [0m:      	 '\tround 3: 0.760498046875\n'
+[92mINFO [0m:      	 '\tround 4: 0.7665914297103882\n'
+[92mINFO [0m:      	 '\tround 5: 0.7744613885879517\n'
+[92mINFO [0m:      	 '\tround 6: 0.7929421067237854\n'
+[92mINFO [0m:      	 '\tround 7: 0.6605901718139648\n'
+[92mINFO [0m:      	 '\tround 8: 0.4179369807243347\n'
+[92mINFO [0m:      	 '\tround 9: 0.2491632103919983\n'
+[92mINFO [0m:      	 '\tround 10: 0.21138407289981842\n')History (loss, centralized):
+[92mINFO [0m:      	('\tround 0: 2.7224528789520264\n'
+[92mINFO [0m:      	 '\tround 1: 0.7770569920539856\n'
+[92mINFO [0m:      	 '\tround 2: 0.7544127106666565\n'
+[92mINFO [0m:      	 '\tround 3: 0.760498046875\n'
+[92mINFO [0m:      	 '\tround 4: 0.7665914297103882\n'
+[92mINFO [0m:      	 '\tround 5: 0.7744613885879517\n'
+[92mINFO [0m:      	 '\tround 6: 0.7929421067237854\n'
+[92mINFO [0m:      	 '\tround 7: 0.6605901718139648\n'
+[92mINFO [0m:      	 '\tround 8: 0.4179369807243347\n'
+[92mINFO [0m:      	 '\tround 9: 0.2491632103919983\n'
+[92mINFO [0m:      	 '\tround 10: 0.21138407289981842\n')History (metrics, distributed, fit):
+[92mINFO [0m:      	{'accuracy': [(1, 0.6954213066057001),
+[92mINFO [0m:      	              (2, 0.7306541670386567),
+[92mINFO [0m:      	              (3, 0.7310436977805856),
+[92mINFO [0m:      	              (4, 0.7301642309508373),
+[92mINFO [0m:      	              (5, 0.7304405279385241),
+[92mINFO [0m:      	              (6, 0.7315777958676959),
+[92mINFO [0m:      	              (7, 0.7521948144587535),
+[92mINFO [0m:      	              (8, 0.8016885701102628),
+[92mINFO [0m:      	              (9, 0.8736835284572187),
+[92mINFO [0m:      	              (10, 0.8980882478116845)],
+[92mINFO [0m:      	 'loss': [(1, 2.5023960901995794),
+[92mINFO [0m:      	          (2, 2.4805183851933186),
+[92mINFO [0m:      	          (3, 2.4800312357810386),
+[92mINFO [0m:      	          (4, 2.4838546376633417),
+[92mINFO [0m:      	          (5, 2.485834109063821),
+[92mINFO [0m:      	          (6, 2.4774995058056652),
+[92mINFO [0m:      	          (7, 2.093946647501461),
+[92mINFO [0m:      	          (8, 1.5283368282834817),
+[92mINFO [0m:      	          (9, 1.0516304327708037),
+[92mINFO [0m:      	          (10, 0.8425345872806751)]}History (metrics, distributed, evaluate):
+[92mINFO [0m:      	{'accuracy': [(1, 0.7196182012557983),
+[92mINFO [0m:      	              (2, 0.7196182012557983),
+[92mINFO [0m:      	              (3, 0.7196182012557983),
+[92mINFO [0m:      	              (4, 0.7196182012557983),
+[92mINFO [0m:      	              (5, 0.7196182012557983),
+[92mINFO [0m:      	              (6, 0.7196182012557983),
+[92mINFO [0m:      	              (7, 0.7200583219528198),
+[92mINFO [0m:      	              (8, 0.7642640471458435),
+[92mINFO [0m:      	              (9, 0.8744410276412964),
+[92mINFO [0m:      	              (10, 0.8827841877937317)]}History (metrics, centralized):
+[92mINFO [0m:      	{'accuracy': [(0, 0.007745637092739344),
+[92mINFO [0m:      	              (1, 0.7196182012557983),
+[92mINFO [0m:      	              (2, 0.7196182012557983),
+[92mINFO [0m:      	              (3, 0.7196182012557983),
+[92mINFO [0m:      	              (4, 0.7196182012557983),
+[92mINFO [0m:      	              (5, 0.7196182012557983),
+[92mINFO [0m:      	              (6, 0.7196182012557983),
+[92mINFO [0m:      	              (7, 0.7200583219528198),
+[92mINFO [0m:      	              (8, 0.7642640471458435),
+[92mINFO [0m:      	              (9, 0.8744410276412964),
+[92mINFO [0m:      	              (10, 0.8827841877937317)]}
+[92mINFO [0m:      
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 1 — distributed (validation): loss=0.777057 accuracy=0.719618 | server-side validation: loss=0.7770569920539856 accuracy=0.7196182012557983
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 2 — distributed (validation): loss=0.754413 accuracy=0.719618 | server-side validation: loss=0.7544127106666565 accuracy=0.7196182012557983
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 3 — distributed (validation): loss=0.760498 accuracy=0.719618 | server-side validation: loss=0.760498046875 accuracy=0.7196182012557983
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 4 — distributed (validation): loss=0.766591 accuracy=0.719618 | server-side validation: loss=0.7665914297103882 accuracy=0.7196182012557983
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 5 — distributed (validation): loss=0.774461 accuracy=0.719618 | server-side validation: loss=0.7744613885879517 accuracy=0.7196182012557983
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 6 — distributed (validation): loss=0.792942 accuracy=0.719618 | server-side validation: loss=0.7929421067237854 accuracy=0.7196182012557983
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 7 — distributed (validation): loss=0.660590 accuracy=0.720058 | server-side validation: loss=0.6605901718139648 accuracy=0.7200583219528198
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 8 — distributed (validation): loss=0.417937 accuracy=0.764264 | server-side validation: loss=0.4179369807243347 accuracy=0.7642640471458435
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 9 — distributed (validation): loss=0.249163 accuracy=0.874441 | server-side validation: loss=0.2491632103919983 accuracy=0.8744410276412964
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Round 10 — distributed (validation): loss=0.211384 accuracy=0.882784 | server-side validation: loss=0.21138407289981842 accuracy=0.8827841877937317
+2026-12-27 07:13:30 [INFO] federated_training_20261227_053135: Simulation complete — rounds_run=10 | total_training_time=6101.1285 seconds
+2026-12-27 07:13:31 [INFO] federated_training_20261227_053135: Global model rebuilt from strategy.latest_parameters (9 weight tensors) — never from a per-client local model.
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+2026-12-27 07:13:31 [INFO] federated_training_20261227_053135: Saved federated global model to 'outputs/runs/fedavg_4c_10r_1e/models/federated_global_model.h5'
+2026-12-27 07:13:31 [INFO] federated_training_20261227_053135: Saved model summary to 'outputs/runs/fedavg_4c_10r_1e/models/federated_model_summary.txt'
+WARNING:tensorflow:Could not save model architecture diagram to outputs/runs/fedavg_4c_10r_1e/models/federated_architecture.png: You must install pydot (`pip install pydot`) and install graphviz (see instructions at https://graphviz.gitlab.io/download/) for plot_model to work.. This is non-fatal; pydot/graphviz may not be installed.
+2026-12-27 07:13:31 [WARNING] federated_training_20261227_053135: Architecture diagram was not produced at 'outputs/runs/fedavg_4c_10r_1e/models/federated_architecture.png' (pydot/graphviz likely unavailable; non-fatal).
+2026-12-27 07:13:31 [INFO] federated_training_20261227_053135: Saved federated history (10 rows) to 'outputs/runs/fedavg_4c_10r_1e/results/federated_history.csv'
+2026-12-27 07:13:31 [INFO] federated_training_20261227_053135: Saved training time (6101.1285 s) to 'outputs/runs/fedavg_4c_10r_1e/results/federated_training_time.txt'
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/matplotlib/_fontconfig_pattern.py:64: PyparsingDeprecationWarning: 'oneOf' deprecated - use 'one_of'
+  prop = Group((name + Suppress("=") + comma_separated(value)) | oneOf(_CONSTANTS))
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/matplotlib/_fontconfig_pattern.py:85: PyparsingDeprecationWarning: 'parseString' deprecated - use 'parse_string'
+  parse = parser.parseString(pattern)
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/matplotlib/_fontconfig_pattern.py:89: PyparsingDeprecationWarning: 'resetCache' deprecated - use 'reset_cache'
+  parser.resetCache()
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/matplotlib/_mathtext.py:45: PyparsingDeprecationWarning: 'enablePackrat' deprecated - use 'enable_packrat'
+  ParserElement.enablePackrat()
+In /home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/matplotlib/mpl-data/stylelib/classic.mplstyle: 'parseString' deprecated - use 'parse_string'
+In /home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/matplotlib/mpl-data/stylelib/classic.mplstyle: 'resetCache' deprecated - use 'reset_cache'
+2026-12-27 07:15:56 [INFO] federated_training_20261227_053135: Saved single test evaluation bundle — loss=0.211295 accuracy=0.883449 macro-F1=0.517167 latency=0.1724 ms/sample
+2026-12-27 07:15:56 [INFO] federated_training_20261227_053135: Saved run bundle manifest to 'outputs/runs/fedavg_4c_10r_1e/run_manifest.json' (test_evaluated=True)
+2026-12-27 07:15:56 [INFO] federated_training_20261227_053135: === run_federated_simulation complete ===
+FEDAVG_4C_10R_COMPLETE elapsed_sec=6260.43
+[2m[36m(pid=91381)[0m 2026-12-27 05:31:58.259966: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.[32m [repeated 2x across cluster] (Ray deduplicates logs by default. Set RAY_DEDUP_LOGS=0 to disable log deduplication, or see https://docs.ray.io/en/master/ray-observability/ray-logging.html#log-deduplication for more options.)[0m
+[2m[36m(pid=91381)[0m 2026-12-27 05:31:58.223211: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+[2m[36m(pid=91381)[0m 2026-12-27 05:31:58.223277: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+[2m[36m(pid=91381)[0m 2026-12-27 05:31:58.229389: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+[2m[36m(pid=91381)[0m 2026-12-27 05:31:58.260444: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+[2m[36m(pid=91381)[0m To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+[2m[36m(pid=91381)[0m 2026-12-27 05:32:00.530396: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT

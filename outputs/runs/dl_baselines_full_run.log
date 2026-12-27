@@ -1,0 +1,48 @@
+2026-12-27 04:04:55.682487: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 04:04:55.746058: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-27 04:04:55.746189: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-27 04:04:55.748692: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-27 04:04:55.758926: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 04:04:55.759282: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-27 04:04:57.230815: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading processed dataset from 'data/processed/edge_iiotset_processed.parquet' ...
+Data loaded — classes=15 | features=88 | train=1245087/1245087 | val=311272/311272 | test=389090/389090 | epochs=10 | batch_size=128 | seed=42
+
+Building and training cnn1d ...
+Epoch 1/10
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+9728/9728 - 94s - loss: 2.1527 - accuracy: 0.1922 - val_loss: 1.9074 - val_accuracy: 0.3545 - 94s/epoch - 10ms/step
+Epoch 2/10
+9728/9728 - 91s - loss: 1.8403 - accuracy: 0.3593 - val_loss: 1.6056 - val_accuracy: 0.3893 - 91s/epoch - 9ms/step
+Epoch 3/10
+9728/9728 - 96s - loss: 1.7512 - accuracy: 0.3876 - val_loss: 1.7205 - val_accuracy: 0.3171 - 96s/epoch - 10ms/step
+Epoch 4/10
+9728/9728 - 93s - loss: 1.6913 - accuracy: 0.4010 - val_loss: 1.7545 - val_accuracy: 0.3201 - 93s/epoch - 10ms/step
+Epoch 5/10
+9728/9728 - 94s - loss: 1.6487 - accuracy: 0.4111 - val_loss: 1.7239 - val_accuracy: 0.4033 - 94s/epoch - 10ms/step
+Finished cnn1d (5 epochs) in 470.97s (params=10511)
+  accuracy=0.3906 | f1_macro=0.2370 | f1_weighted=0.4800 | loss=1.6046 | predict_time=15.04s
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/ray/_private/parameter.py:4: UserWarning: pkg_resources is deprecated as an API. See https://setuptools.pypa.io/en/latest/pkg_resources.html. The pkg_resources package is slated for removal as early as 2025-11-30. Refrain from using this package or pin to Setuptools<81.
+  import pkg_resources
+  Saved weights and metrics for cnn1d to 'outputs/runs/dl_baselines_20261227T040500Z'
+
+Building and training gru_only ...
+Epoch 1/10
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+9728/9728 - 806s - loss: 2.4786 - accuracy: 0.7163 - val_loss: 0.7336 - val_accuracy: 0.7451 - 806s/epoch - 83ms/step
+Epoch 2/10
+9728/9728 - 787s - loss: 2.4702 - accuracy: 0.7290 - val_loss: 0.7115 - val_accuracy: 0.7444 - 787s/epoch - 81ms/step
+Epoch 3/10
+9728/9728 - 806s - loss: 2.4706 - accuracy: 0.7283 - val_loss: 0.7429 - val_accuracy: 0.7318 - 806s/epoch - 83ms/step
+Epoch 4/10
+9728/9728 - 818s - loss: 2.4733 - accuracy: 0.7297 - val_loss: 0.7466 - val_accuracy: 0.7196 - 818s/epoch - 84ms/step
+Epoch 5/10
+9728/9728 - 827s - loss: 2.4722 - accuracy: 0.7273 - val_loss: 0.7542 - val_accuracy: 0.7196 - 827s/epoch - 85ms/step
+Finished gru_only (5 epochs) in 4049.96s (params=23119)
+  accuracy=0.7444 | f1_macro=0.0776 | f1_weighted=0.7235 | loss=0.7115 | predict_time=111.85s
+  Saved weights and metrics for gru_only to 'outputs/runs/dl_baselines_20261227T040500Z'
+
+All DL baselines finished. Results saved to 'outputs/runs/dl_baselines_20261227T040500Z'
