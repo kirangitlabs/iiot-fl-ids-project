@@ -716,7 +716,7 @@ def render_explorer_tab(config: dict) -> None:
                 reverse_mapping[index] for index in range(len(probabilities))
             ],
         )
-        st.bar_chart(probability_frame)
+        st.bar_chart(probability_frame, horizontal=True)
         st.dataframe(
             probability_frame.sort_values("probability", ascending=False),
             use_container_width=True,
@@ -976,13 +976,14 @@ def render_explainability_tab(config: dict) -> None:
             pd.DataFrame(
                 {"mean |SHAP value|": contributions[order]},
                 index=[feature_columns[i] for i in order],
-            )
+            ),
+            horizontal=True,
         )
 
         summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
         if os.path.exists(summary_path):
             st.subheader("Global explanation")
-            st.image(summary_path, caption="SHAP summary plot")
+            st.image(summary_path, caption="SHAP summary plot", use_column_width=True)
         else:
             raise FileNotFoundError(summary_path)
 
