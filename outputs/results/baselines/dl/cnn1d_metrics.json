@@ -1,0 +1,14 @@
+{
+  "accuracy": 0.3906474080546917,
+  "precision_macro": 0.2905662835818308,
+  "recall_macro": 0.3731712826182307,
+  "f1_macro": 0.23700520874042036,
+  "precision_weighted": 0.8203348431185814,
+  "recall_weighted": 0.3906474080546917,
+  "f1_weighted": 0.4799665084523359,
+  "loss": 1.604630470275879,
+  "train_time_sec": 470.9668,
+  "predict_time_sec": 15.0434,
+  "epochs_run": 5,
+  "param_count": 10511
+}
