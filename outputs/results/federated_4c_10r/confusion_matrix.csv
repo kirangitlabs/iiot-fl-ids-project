@@ -1,0 +1,16 @@
+,Backdoor,DDoS_HTTP,DDoS_ICMP,DDoS_TCP,DDoS_UDP,Fingerprinting,MITM,Normal,Password,Port_Scanning,Ransomware,SQL_injection,Uploading,Vulnerability_scanner,XSS
+Backdoor,4431,0,0,103,1,244,0,0,0,26,0,0,0,0,0
+DDoS_HTTP,0,8953,0,0,0,0,0,0,0,0,0,0,0,174,582
+DDoS_ICMP,0,0,21,0,429,13138,0,0,0,0,0,0,0,0,0
+DDoS_TCP,9,0,0,5466,5,4179,0,0,0,353,0,0,0,0,0
+DDoS_UDP,0,0,0,0,24313,0,0,0,0,0,0,0,0,0,0
+Fingerprinting,0,0,0,17,0,129,0,0,0,25,0,0,0,0,0
+MITM,0,0,0,0,0,0,72,0,0,0,0,0,0,0,0
+Normal,0,0,0,0,0,0,0,279925,0,0,0,0,0,0,0
+Password,0,0,0,0,0,0,0,0,4243,7,0,0,5737,0,0
+Port_Scanning,11,0,0,1940,5,1512,0,0,0,527,0,0,0,0,0
+Ransomware,1705,0,0,65,0,148,0,0,0,20,0,0,0,0,0
+SQL_injection,0,0,0,0,0,0,0,0,3271,0,0,64,6830,0,0
+Uploading,0,0,0,0,0,0,0,0,1382,0,0,34,5975,0,0
+Vulnerability_scanner,12,910,0,0,0,0,0,0,0,0,0,31,3,8397,652
+XSS,0,1240,0,0,0,0,0,0,0,0,0,0,0,549,1225

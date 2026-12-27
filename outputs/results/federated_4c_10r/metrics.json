@@ -1,0 +1,107 @@
+{
+  "accuracy": 0.883448559459251,
+  "precision_macro": 0.6331976949233521,
+  "recall_macro": 0.5842247181395261,
+  "f1_macro": 0.5171670944128256,
+  "precision_weighted": 0.9279492245393495,
+  "recall_weighted": 0.883448559459251,
+  "f1_weighted": 0.8779272838263559,
+  "loss": 0.21129541099071503,
+  "training_time_seconds": 6101.128539323807,
+  "inference_time_seconds": 67.09806656837463,
+  "prediction_latency_ms_per_sample": 0.17244870484560032,
+  "num_test_samples": 389090,
+  "parameter_count": 35471,
+  "per_class": {
+    "Backdoor": {
+      "precision": 0.7183852140077821,
+      "recall": 0.9221644120707596,
+      "f1": 0.8076187004465506,
+      "support": 4805
+    },
+    "DDoS_HTTP": {
+      "precision": 0.8063586418085202,
+      "recall": 0.9221341023792358,
+      "f1": 0.8603690178743033,
+      "support": 9709
+    },
+    "DDoS_ICMP": {
+      "precision": 1.0,
+      "recall": 0.0015454813070356196,
+      "f1": 0.0030861929605408185,
+      "support": 13588
+    },
+    "DDoS_TCP": {
+      "precision": 0.7200632327756554,
+      "recall": 0.5459448661606072,
+      "f1": 0.6210305061637221,
+      "support": 10012
+    },
+    "DDoS_UDP": {
+      "precision": 0.982224376843211,
+      "recall": 1.0,
+      "f1": 0.991032486854441,
+      "support": 24313
+    },
+    "Fingerprinting": {
+      "precision": 0.006666666666666667,
+      "recall": 0.7543859649122807,
+      "f1": 0.013216536038112802,
+      "support": 171
+    },
+    "MITM": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 72
+    },
+    "Normal": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "support": 279925
+    },
+    "Password": {
+      "precision": 0.4769559352517986,
+      "recall": 0.4248523080004005,
+      "f1": 0.4493989302547265,
+      "support": 9987
+    },
+    "Port_Scanning": {
+      "precision": 0.5501043841336117,
+      "recall": 0.13191489361702127,
+      "f1": 0.2128003230365435,
+      "support": 3995
+    },
+    "Ransomware": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 1938
+    },
+    "SQL_injection": {
+      "precision": 0.49612403100775193,
+      "recall": 0.006296114117068372,
+      "f1": 0.012434427822032253,
+      "support": 10165
+    },
+    "Uploading": {
+      "precision": 0.3221892693448369,
+      "recall": 0.8084156406440265,
+      "f1": 0.46074953732264035,
+      "support": 7391
+    },
+    "Vulnerability_scanner": {
+      "precision": 0.9207236842105263,
+      "recall": 0.83928035982009,
+      "f1": 0.8781176470588236,
+      "support": 10005
+    },
+    "XSS": {
+      "precision": 0.49816998779991867,
+      "recall": 0.4064366290643663,
+      "f1": 0.44765211035994884,
+      "support": 3014
+    }
+  }
+}
