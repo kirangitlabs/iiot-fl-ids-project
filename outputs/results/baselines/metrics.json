@@ -1,0 +1,46 @@
+{
+  "seed": 42,
+  "num_classes": 15,
+  "class_weight": "balanced",
+  "num_features": 88,
+  "sample": null,
+  "train_rows": 1245087,
+  "test_rows": 389090,
+  "total_train_final_rows": 1245087,
+  "total_test_rows": 389090,
+  "git_commit": "e2176ecb47ce98973b881ae70dc30b91507cc1cf",
+  "versions": {
+    "python": "3.10.22",
+    "tensorflow": "2.15.1",
+    "numpy": "1.26.4",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.6.1",
+    "flwr": "1.8.0"
+  },
+  "metrics": {
+    "logistic_regression": {
+      "accuracy": 0.9333187694363771,
+      "precision_macro": 0.6973978442654635,
+      "recall_macro": 0.72596537388912,
+      "f1_macro": 0.687943109184026,
+      "precision_weighted": 0.9411834896054041,
+      "recall_weighted": 0.9333187694363771,
+      "f1_weighted": 0.9355251750055593,
+      "loss": 0.13982411598348,
+      "train_time_sec": 1237.1073,
+      "predict_time_sec": 0.5069
+    },
+    "random_forest": {
+      "accuracy": 0.9887224035570177,
+      "precision_macro": 0.9604397725165869,
+      "recall_macro": 0.9534055374366059,
+      "f1_macro": 0.9566537985057314,
+      "precision_weighted": 0.9887517358649945,
+      "recall_weighted": 0.9887224035570177,
+      "f1_weighted": 0.9887261730067824,
+      "loss": 0.06918734600142674,
+      "train_time_sec": 27.5191,
+      "predict_time_sec": 1.9424
+    }
+  }
+}
