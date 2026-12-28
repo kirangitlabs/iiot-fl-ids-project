@@ -25,6 +25,12 @@ Artifacts: `outputs/artifacts_v2/` (0 single-column separators with symmetric RO
 - **Logistic Regression v2 class-weight comparison (`outputs/results_v2/logistic_regression_improved/`):**
   - Chosen by val macro F1: **`sqrt_cap10`** (`val_acc=0.8490`, `val_macro_f1=0.4770`, `val_FAR=0.050603`)
   - **Test metrics (evaluated once on `sqrt_cap10`):** acc **`0.8495`** | macro F1 **`0.4795`** | FAR **`0.050296`** | TPR **`0.749324`** | FNR **`0.250676`**
+- **CNN-1D v2 (`sqrt` class weights capped at `10`, 20 epochs, `outputs/results_v2/cnn1d_sqrt/`):**
+  - `1872.60s` total | **Best Epoch: 17** (`val_acc=0.6352`, `val_macro_f1=0.3334`)
+  - **Test metrics (evaluated once on Epoch 17):** acc **`0.6371`** | macro F1 **`0.3350`** | FAR **`0.314649`** | TPR **`0.949169`** | FNR **`0.050831`**
+- **GRU-only v2 (`sqrt` class weights capped at `10`, 20 epochs, `outputs/results_v2/gru_only_sqrt/`):**
+  - `13279.32s` total | **Best Epoch: 20** (`val_acc=0.9159`, `val_macro_f1=0.6374`)
+  - **Test metrics (evaluated once on Epoch 20):** acc **`0.9156`** | macro F1 **`0.6380`** | FAR **`0.016897`** | TPR **`0.953282`** | FNR **`0.046718`**
 
 ## Running
 - None. Waiting for user approval before starting anything else or merging.
