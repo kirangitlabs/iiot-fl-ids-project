@@ -1,0 +1,68 @@
+2026-12-27 20:54:35.120694: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 20:54:35.288189: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-27 20:54:35.288353: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-27 20:54:35.305695: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-27 20:54:35.373876: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-27 20:54:35.375292: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-27 20:54:38.425184: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading 66-feature v2 dataset (train + validation ONLY; NO test data)...
+Subset shape=(124508, 66, 1) | Full val shape=(311272, 66, 1) | client_counts=[31127, 31127, 31127, 31127] | rounds=10 | local_epochs=10
+
+==================== [baseline] ====================
+lr=0.001 | server_momentum_beta=0.0 | cw_min=0.0927 | cw_max=360.8928
+[baseline] Round  1/10 | time=330.7s | client_loss=2.6864 | client_acc=0.1011 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  2/10 | time=333.3s | client_loss=2.6873 | client_acc=0.1498 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  3/10 | time=330.4s | client_loss=2.6866 | client_acc=0.1038 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  4/10 | time=341.7s | client_loss=2.6842 | client_acc=0.1049 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  5/10 | time=335.5s | client_loss=2.6904 | client_acc=0.1693 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  6/10 | time=355.6s | client_loss=2.6895 | client_acc=0.1513 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  7/10 | time=377.6s | client_loss=2.6979 | client_acc=0.1297 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  8/10 | time=432.2s | client_loss=2.6872 | client_acc=0.1153 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round  9/10 | time=435.3s | client_loss=2.6879 | client_acc=0.0955 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] Round 10/10 | time=446.1s | client_loss=2.6888 | client_acc=0.0909 | val_acc=0.0852 | val_macro_f1=0.0141
+[baseline] DONE in 3718.5s | final val_acc=0.0852, val_macro_f1=0.0141 | best round=2 val_acc=0.0852, val_macro_f1=0.0141
+
+==================== [sqrt_cw_cap10] ====================
+lr=0.001 | server_momentum_beta=0.0 | cw_min=0.3044 | cw_max=10.0000
+[sqrt_cw_cap10] Round  1/10 | time=496.6s | client_loss=1.1564 | client_acc=0.7834 | val_acc=0.7194 | val_macro_f1=0.0558
+[sqrt_cw_cap10] Round  2/10 | time=397.2s | client_loss=0.7897 | client_acc=0.8374 | val_acc=0.8510 | val_macro_f1=0.3387
+[sqrt_cw_cap10] Round  3/10 | time=462.7s | client_loss=0.6591 | client_acc=0.8566 | val_acc=0.8725 | val_macro_f1=0.4382
+[sqrt_cw_cap10] Round  4/10 | time=453.3s | client_loss=0.5407 | client_acc=0.8821 | val_acc=0.9045 | val_macro_f1=0.5154
+[sqrt_cw_cap10] Round  5/10 | time=446.3s | client_loss=0.4971 | client_acc=0.8841 | val_acc=0.8998 | val_macro_f1=0.5484
+[sqrt_cw_cap10] Round  6/10 | time=393.3s | client_loss=0.4753 | client_acc=0.8880 | val_acc=0.9084 | val_macro_f1=0.5728
+[sqrt_cw_cap10] Round  7/10 | time=385.4s | client_loss=0.4526 | client_acc=0.8926 | val_acc=0.9055 | val_macro_f1=0.5911
+[sqrt_cw_cap10] Round  8/10 | time=403.4s | client_loss=0.4358 | client_acc=0.8988 | val_acc=0.9120 | val_macro_f1=0.6037
+[sqrt_cw_cap10] Round  9/10 | time=436.0s | client_loss=0.4241 | client_acc=0.9033 | val_acc=0.9163 | val_macro_f1=0.6297
+[sqrt_cw_cap10] Round 10/10 | time=432.9s | client_loss=0.4122 | client_acc=0.9066 | val_acc=0.9113 | val_macro_f1=0.6313
+[sqrt_cw_cap10] DONE in 4306.9s | final val_acc=0.9113, val_macro_f1=0.6313 | best round=10 val_acc=0.9113, val_macro_f1=0.6313
+
+==================== [lr_3e3] ====================
+lr=0.003 | server_momentum_beta=0.0 | cw_min=0.0927 | cw_max=360.8928
+[lr_3e3] Round  1/10 | time=365.9s | client_loss=2.7162 | client_acc=0.0065 | val_acc=0.0002 | val_macro_f1=0.0000
+[lr_3e3] Round  2/10 | time=359.4s | client_loss=2.7366 | client_acc=0.0256 | val_acc=0.0002 | val_macro_f1=0.0000
+[lr_3e3] Round  3/10 | time=335.1s | client_loss=2.7290 | client_acc=0.0361 | val_acc=0.0002 | val_macro_f1=0.0000
+[lr_3e3] Round  4/10 | time=354.8s | client_loss=2.7089 | client_acc=0.0710 | val_acc=0.0424 | val_macro_f1=0.0074
+[lr_3e3] Round  5/10 | time=342.5s | client_loss=2.7080 | client_acc=0.0648 | val_acc=0.0424 | val_macro_f1=0.0074
+[lr_3e3] Round  6/10 | time=344.2s | client_loss=2.3766 | client_acc=0.1379 | val_acc=0.0424 | val_macro_f1=0.0074
+[lr_3e3] Round  7/10 | time=366.1s | client_loss=1.9951 | client_acc=0.1871 | val_acc=0.1367 | val_macro_f1=0.0371
+[lr_3e3] Round  8/10 | time=372.6s | client_loss=1.9054 | client_acc=0.2207 | val_acc=0.1841 | val_macro_f1=0.0809
+[lr_3e3] Round  9/10 | time=454.7s | client_loss=1.7796 | client_acc=0.2747 | val_acc=0.2136 | val_macro_f1=0.1793
+[lr_3e3] Round 10/10 | time=402.3s | client_loss=1.7614 | client_acc=0.3160 | val_acc=0.2292 | val_macro_f1=0.1662
+[lr_3e3] DONE in 3697.6s | final val_acc=0.2292, val_macro_f1=0.1661 | best round=9 val_acc=0.2136, val_macro_f1=0.1793
+
+==================== [server_momentum] ====================
+lr=0.001 | server_momentum_beta=0.9 | cw_min=0.0927 | cw_max=360.8928
+[server_momentum] Round  1/10 | time=470.1s | client_loss=2.6864 | client_acc=0.1011 | val_acc=0.0852 | val_macro_f1=0.0141
+[server_momentum] Round  2/10 | time=409.6s | client_loss=2.6873 | client_acc=0.1498 | val_acc=0.0852 | val_macro_f1=0.0141
+[server_momentum] Round  3/10 | time=393.6s | client_loss=2.6895 | client_acc=0.1329 | val_acc=0.6773 | val_macro_f1=0.0538
+[server_momentum] Round  4/10 | time=397.5s | client_loss=2.6865 | client_acc=0.0923 | val_acc=0.0852 | val_macro_f1=0.0141
+[server_momentum] Round  5/10 | time=446.1s | client_loss=2.6848 | client_acc=0.1105 | val_acc=0.0424 | val_macro_f1=0.0074
+[server_momentum] Round  6/10 | time=387.5s | client_loss=2.6970 | client_acc=0.1222 | val_acc=0.0424 | val_macro_f1=0.0074
+[server_momentum] Round  7/10 | time=339.5s | client_loss=2.5596 | client_acc=0.1560 | val_acc=0.0852 | val_macro_f1=0.0142
+[server_momentum] Round  8/10 | time=335.3s | client_loss=2.0870 | client_acc=0.2886 | val_acc=0.1304 | val_macro_f1=0.0460
+[server_momentum] Round  9/10 | time=340.3s | client_loss=1.8333 | client_acc=0.2593 | val_acc=0.0628 | val_macro_f1=0.0190
+[server_momentum] Round 10/10 | time=347.7s | client_loss=1.7829 | client_acc=0.3259 | val_acc=0.1072 | val_macro_f1=0.0878
+[server_momentum] DONE in 3867.2s | final val_acc=0.1072, val_macro_f1=0.0878 | best round=10 val_acc=0.1072, val_macro_f1=0.0878
+
+ALL STEP 3 ABLATIONS DONE.
