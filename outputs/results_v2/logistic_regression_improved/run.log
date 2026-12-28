@@ -1,0 +1,15 @@
+Loading 66-feature v2 dataset and artifacts...
+Confirmed shapes: X_train=(1245087, 66), X_val=(311272, 66), X_test=(389090, 66) | X_train range=[0.0000, 1.0000] (already scaled)
+
+=== Training LogisticRegression (balanced) ===
+[balanced] time=1290.5s | n_iter=[1008] | converged=True | val_acc=0.4599 | val_macro_f1=0.3827 | val_FAR=0.612298
+
+=== Training LogisticRegression (sqrt_cap10) ===
+[sqrt_cap10] time=1156.8s | n_iter=[878] | converged=True | val_acc=0.8490 | val_macro_f1=0.4770 | val_FAR=0.050603
+
+=== Training LogisticRegression (none) ===
+[none] time=896.3s | n_iter=[618] | converged=True | val_acc=0.8704 | val_macro_f1=0.4277 | val_FAR=0.000054
+
+Selected BEST option by val_macro_f1: sqrt_cap10 (val_macro_f1=0.4770, val_acc=0.8490)
+
+DONE | chosen=sqrt_cap10 | test acc=0.8495 | test macro_f1=0.4795 | test FAR=0.050296 | TPR=0.749324 | FNR=0.250676
