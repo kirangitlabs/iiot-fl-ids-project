@@ -121,6 +121,29 @@ def compute_balanced_class_weights(y_int, num_classes=None):
     }
 
 
+def compute_capped_sqrt_class_weights(y_int, num_classes=None, cap=10.0):
+    """Return square-root balanced class weights capped at ``cap``.
+
+    Shared helper for both federated and centralized training to avoid the
+    extreme gradient spikes produced by raw ``balanced`` weights on highly
+    imbalanced datasets (e.g. ``MITM`` vs. ``Normal`` in Edge-IIoTset).
+
+    Args:
+        y_int: Integer class labels of the training rows only.
+        num_classes: Optional total class count (kept for call-site symmetry).
+        cap: Maximum weight allowed for any class (default ``10.0``).
+
+    Returns:
+        dict: ``{class_index_int: min(sqrt(balanced_weight), cap)}``.
+    """
+    balanced = compute_balanced_class_weights(y_int, num_classes=num_classes)
+    cap_val = float(cap)
+    return {
+        int(cls): float(min(numpy.sqrt(weight), cap_val))
+        for cls, weight in balanced.items()
+    }
+
+
 def resolve_feature_columns(feature_columns, drop_features=None):
     """Return ``feature_columns`` minus the config's drop list, in order.
 
