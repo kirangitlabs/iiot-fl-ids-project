@@ -66,6 +66,11 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 # Cached loaders — every path is built from config["paths"] via os.path.join
 # ---------------------------------------------------------------------------
 
+DEFAULT_V2_MODEL_PATH = os.path.join(
+    "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
+)
+
+
 @st.cache_resource
 def _load_config() -> dict:
     """Load the project configuration once per session with v2 path overrides.
@@ -74,8 +79,8 @@ def _load_config() -> dict:
         dict: The fully merged configuration pointing at v2 artifacts/results.
     """
     cfg = load_config("configs/config.yaml")
-    cfg["paths"]["processed_dir"] = os.path.join("data", "processed_v2")
-    cfg["paths"]["processed_filename"] = "edge_iiotset_processed_66f.parquet"
+    cfg["paths"]["processed_data_dir"] = os.path.join("data", "processed_v2")
+    cfg["paths"]["processed_data_file"] = "edge_iiotset_processed_66f.parquet"
     cfg["paths"]["artifacts_dir"] = os.path.join("outputs", "artifacts_v2")
     cfg["paths"]["results_dir"] = os.path.join("outputs", "results_v2")
     return cfg
@@ -689,7 +694,7 @@ def render_explorer_tab(config: dict) -> None:
         selected_position = int(selected_position)
         st.session_state["sample_index"] = selected_position
 
-        model_path = resolve_federated_model_path(config, models_dir)
+        model_path = DEFAULT_V2_MODEL_PATH
         model = _load_model(model_path)
 
         # Prepared through the project's single tensor-preparation function,
@@ -810,7 +815,7 @@ def render_explainability_tab(config: dict) -> None:
             config["paths"]["processed_data_file"],
         )
 
-        model_path = resolve_federated_model_path(config, models_dir)
+        model_path = DEFAULT_V2_MODEL_PATH
         background_path = os.path.join(artifacts_dir, "shap_background.npy")
 
         # Always built from the persisted background array — the dashboard
@@ -1031,7 +1036,7 @@ def _render_live_prediction_explanation(
     background_path = os.path.join(
         config["paths"]["artifacts_dir"], "shap_background.npy"
     )
-    model_path = resolve_federated_model_path(config)
+    model_path = DEFAULT_V2_MODEL_PATH
 
     if not os.path.exists(background_path):
         st.warning(
