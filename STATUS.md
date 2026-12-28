@@ -19,6 +19,12 @@ Artifacts: `outputs/artifacts_v2/` (0 single-column separators with symmetric RO
 - **Full-data Federated CNN-GRU v2 (`sqrt` class weights capped at `10`, 4 IID clients, 20 rounds, 1 local epoch, fresh model/optimizer per client, `outputs/results_v2/federated_20r_sqrt/`):**
   - `8436.93s` total | **Best Round: 19** (`val_acc=0.9108`, `val_macro_f1=0.6328`)
   - **Test metrics (evaluated once on Round 19):** acc **`0.9108`** | macro F1 **`0.6343`** | FAR **`0.025664`** | TPR **`0.955590`** | FNR **`0.044410`**
+- **Centralized CNN-GRU v2 (`sqrt` class weights capped at `10`, 20 epochs, `outputs/results_v2/centralized_sqrt/`):**
+  - `7635.14s` total | **Best Epoch: 20** (`val_acc=0.9323`, `val_macro_f1=0.7426`)
+  - **Test metrics (evaluated once on Epoch 20):** acc **`0.9321`** | macro F1 **`0.7433`** | FAR **`0.005748`** | TPR **`0.953309`** | FNR **`0.046691`**
+- **Logistic Regression v2 class-weight comparison (`outputs/results_v2/logistic_regression_improved/`):**
+  - Chosen by val macro F1: **`sqrt_cap10`** (`val_acc=0.8490`, `val_macro_f1=0.4770`, `val_FAR=0.050603`)
+  - **Test metrics (evaluated once on `sqrt_cap10`):** acc **`0.8495`** | macro F1 **`0.4795`** | FAR **`0.050296`** | TPR **`0.749324`** | FNR **`0.250676`**
 
 ## Running
 - None. Waiting for user approval before starting anything else or merging.
