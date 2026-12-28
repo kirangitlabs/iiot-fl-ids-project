@@ -16,14 +16,14 @@ Artifacts: `outputs/artifacts_v2/` (0 single-column separators with symmetric RO
   - `lr_3e3` (`lr=3e-3`): best Round 9 `val_acc=0.2136`, `val_macro_f1=0.1793`; final `0.2292` / `0.1661` (`3697.6s`).
   - `server_momentum` (`beta=0.9`): best & final Round 10 `val_acc=0.1072`, `val_macro_f1=0.0878` (`3867.2s`).
 - **Shared helper:** `compute_capped_sqrt_class_weights(..., cap=10.0)` added to `src/utils/splits.py`.
+- **Full-data Federated CNN-GRU v2 (`sqrt` class weights capped at `10`, 4 IID clients, 20 rounds, 1 local epoch, fresh model/optimizer per client, `outputs/results_v2/federated_20r_sqrt/`):**
+  - `8436.93s` total | **Best Round: 19** (`val_acc=0.9108`, `val_macro_f1=0.6328`)
+  - **Test metrics (evaluated once on Round 19):** acc **`0.9108`** | macro F1 **`0.6343`** | FAR **`0.025664`** | TPR **`0.955590`** | FNR **`0.044410`**
 
 ## Running
-- **Full-data Federated CNN-GRU v2 (`sqrt` class weights capped at `10`, 4 IID clients, 20 rounds, 1 local epoch, fresh model/optimizer per client, best round picked by `val_macro_f1`):**
-  - PID: `302049`
-  - Script: `experiments/run_federated_20r_sqrt_v2.py`
-  - Log: `outputs/results_v2/federated_20r_sqrt/run.log`
-  - Output: `outputs/results_v2/federated_20r_sqrt/`
+- None. Waiting for user approval before starting anything else or merging.
 
 ## Next
-1. Wait for PID `302049` to finish; report every round, final test metrics (evaluated once on best round by val macro F1), update `STATUS.md`, commit & push `leakfix`, cancel cron trigger.
-2. Wait for user approval before starting anything else or merging.
+1. With user approval: run remaining v2 baselines (CNN-1D, GRU-only) and/or centralized CNN-GRU with `compute_capped_sqrt_class_weights`.
+2. Run before/after verification for CI checks in `/tmp/iiot-ci-checks` (branch `ci-checks`).
+3. Build 6-model comparison + graphs, update dashboard/SHAP/demo CSV, retake screenshots, update docs, run pytest & fresh-clone check, ask for merge approval.
