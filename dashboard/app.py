@@ -1347,8 +1347,8 @@ def main() -> None:
             "Project Overview",
             "Dataset & Model Explorer",
             "FL vs. Centralized",
-            "Explainability",
             "Live Prediction",
+            "Explainability",
         ],
         key="active_section",
     )

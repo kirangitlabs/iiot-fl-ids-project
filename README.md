@@ -100,6 +100,8 @@ The dashboard (`dashboard/app.py`) uses **only v2 artifacts and results**:
 ```bash
 uv venv --python 3.10 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
+# Rebuild the 66-feature processed dataset and artifacts (if not already present locally):
+.venv/bin/python experiments/build_leakfix_artifacts.py
 .venv/bin/pytest tests/ -q
 .venv/bin/streamlit run dashboard/app.py
 ```
@@ -113,6 +115,8 @@ py -3.10 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+# Rebuild the 66-feature processed dataset and artifacts (if not already present locally):
+python experiments\build_leakfix_artifacts.py
 streamlit run dashboard\app.py
 ```
 
