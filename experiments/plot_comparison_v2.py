@@ -158,12 +158,12 @@ def main() -> None:
         f.write("\n".join(md_lines) + "\n")
 
     short_names = [
-        "RF v2",
-        "LR v2",
-        "CNN-1D v2",
-        "GRU-only v2",
-        "Cent. CNN-GRU v2",
-        "Fed. CNN-GRU v2",
+        "RF",
+        "LR",
+        "CNN-1D",
+        "GRU-only",
+        "Cent. CNN-GRU",
+        "Fed. CNN-GRU",
     ]
     accs = [r["accuracy"] for r in rows]
     f1s = [r["macro_f1"] for r in rows]
@@ -179,7 +179,7 @@ def main() -> None:
     ax.set_xticklabels(short_names, rotation=15, ha="right")
     ax.set_ylim(0, 1.08)
     ax.set_ylabel("Score")
-    ax.set_title("6-Model v2 Comparison: Test Accuracy & Macro F1 (66 Features)")
+    ax.set_title("6-Model Comparison: Test Accuracy & Macro F1")
     ax.legend()
     ax.grid(axis="y", linestyle="--", alpha=0.4)
     for bars in (b1, b2):
@@ -203,7 +203,7 @@ def main() -> None:
     bars = ax.bar(short_names, fars, color="#d62728", alpha=0.88)
     ax.set_xticklabels(short_names, rotation=15, ha="right")
     ax.set_ylabel("False Alarm Rate (Binary Normal vs Attack FPR)")
-    ax.set_title("6-Model v2 Comparison: False Alarm Rate (Lower is Better)")
+    ax.set_title("6-Model Comparison: False Alarm Rate (Lower is Better)")
     ax.set_ylim(0, max(fars) * 1.18)
     ax.grid(axis="y", linestyle="--", alpha=0.4)
     for bar in bars:
@@ -230,7 +230,7 @@ def main() -> None:
     ax.set_xticklabels(short_names, rotation=20, ha="right")
     ax.set_yticks(np.arange(len(classes)))
     ax.set_yticklabels(classes)
-    ax.set_title("Per-Class Test Recall Heatmap — 6 Models (66 Leak-Fixed Features)")
+    ax.set_title("Per-Class Test Recall Heatmap — 6 Models")
     cbar = fig.colorbar(im, ax=ax)
     cbar.set_label("Recall")
     for i in range(matrix.shape[0]):
@@ -254,7 +254,7 @@ def main() -> None:
     ax1.grid(True, linestyle="--", alpha=0.4)
     best_row = fed_hist.loc[fed_hist["val_macro_f1"].idxmax()]
     ax1.axvline(best_row["round"], color="green", linestyle=":", alpha=0.8, label=f"Best Round ({int(best_row['round'])})")
-    ax1.set_title("Federated CNN-GRU v2 (FedAvg 4c×20r, sqrt cap=10): Round-by-Round Validation")
+    ax1.set_title("Federated CNN-GRU (FedAvg 4c×20r, sqrt cap=10): Round-by-Round Validation")
     ax1.legend(loc="lower right")
     fig.tight_layout()
     fig.savefig(os.path.join(OUT_DIR, "federated_round_curve_v2.png"), dpi=150)
