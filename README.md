@@ -88,9 +88,11 @@ The dashboard (`dashboard/app.py`) uses **only v2 artifacts and results**:
 
 ### Dashboard Screenshots
 
-![Project Overview](docs/screenshots/v2_01_overview.png)
-![FL vs. Centralized (v2)](docs/screenshots/v2_02_comparison.png)
-![Live Prediction (v2)](docs/screenshots/v2_03_live_prediction.png)
+![Project Overview](docs/screenshots/01_project_overview.png)
+![Dataset & Model Explorer](docs/screenshots/02_dataset_model_explorer.png)
+![FL vs. Centralized](docs/screenshots/03_fl_vs_centralized.png)
+![Live Prediction](docs/screenshots/04_live_prediction.png)
+![Explainability](docs/screenshots/05_explainability.png)
 
 ---
 
@@ -110,7 +112,7 @@ uv pip install --python .venv/bin/python -r requirements.txt
 ```powershell
 git clone https://github.com/kirangitlabs/iiot-fl-ids-project.git
 cd iiot-fl-ids-project
-git checkout leakfix
+git checkout final
 py -3.10 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
