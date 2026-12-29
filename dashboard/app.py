@@ -66,14 +66,24 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 # Cached loaders — every path is built from config["paths"] via os.path.join
 # ---------------------------------------------------------------------------
 
+DEFAULT_V2_MODEL_PATH = os.path.join(
+    "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
+)
+
+
 @st.cache_resource
 def _load_config() -> dict:
-    """Load the project configuration once per session.
+    """Load the project configuration once per session with v2 path overrides.
 
     Returns:
-        dict: The fully merged configuration.
+        dict: The fully merged configuration pointing at v2 artifacts/results.
     """
-    return load_config("configs/config.yaml")
+    cfg = load_config("configs/config.yaml")
+    cfg["paths"]["processed_data_dir"] = os.path.join("data", "processed_v2")
+    cfg["paths"]["processed_data_file"] = "edge_iiotset_processed_66f.parquet"
+    cfg["paths"]["artifacts_dir"] = os.path.join("outputs", "artifacts_v2")
+    cfg["paths"]["results_dir"] = os.path.join("outputs", "results_v2")
+    return cfg
 
 @st.cache_resource
 def _load_model(model_path: str):
@@ -498,19 +508,12 @@ def _score_single_sample(
 # ---------------------------------------------------------------------------
 
 _PROJECT_DESCRIPTION = (
-    "A simulation-only Industrial IoT intrusion detection system. A single "
-    "CNN-GRU architecture is trained two ways — federated (Flower + Ray actors "
-    "holding an IID partition; saved model trained with FedAvg, code also "
-    "supports FedProx via proximal_mu) and centralized on "
-    "the full training split — so the two training paradigms can be compared "
-    "side by side on identical held-out data. Predictions are explained with "
-    "SHAP. This demonstrates simulated federated learning and data locality: "
-    "the server-side driver loads the full processed dataset before "
-    "partitioning it, and differential privacy, secure aggregation, and "
-    "encrypted model updates are not implemented, so no formal privacy "
-    "guarantee is established. This dashboard is strictly read-only: it "
-    "displays artifacts produced by the experiment scripts and never trains, "
-    "partitions, or reprocesses anything."
+    "This system detects attacks in Industrial IoT traffic using a CNN-GRU model. "
+    "It classifies each record as Normal or one of 14 attack types. The model is "
+    "trained centrally and with simulated federated learning (FedAvg, 4 clients, "
+    "20 rounds) and compared with other models. Predictions are explained with "
+    "SHAP. Federated learning is simulated on one machine; differential privacy, "
+    "secure aggregation and encryption are not implemented."
 )
 
 
@@ -536,7 +539,6 @@ def render_overview_tab(config: dict) -> None:
         results_dir = config["paths"]["results_dir"]
         models_dir = config["paths"]["models_dir"]
 
-        st.subheader(config["dashboard"]["title"])
         st.write(_PROJECT_DESCRIPTION)
 
         _, feature_columns, _, class_mapping = _load_artifacts(artifacts_dir)
@@ -578,20 +580,15 @@ def render_overview_tab(config: dict) -> None:
                 "Run experiments/run_preprocessing.py to generate it."
             )
 
-        st.subheader("Federated architecture")
-        federated_architecture_path = os.path.join(
-            models_dir, "federated_architecture.png"
-        )
-        if os.path.exists(federated_architecture_path):
+        st.subheader("Model architecture (66 input features)")
+        model_arch_path = os.path.join("docs", "model-architecture-66f.png")
+        if os.path.exists(model_arch_path):
             st.image(
-                federated_architecture_path,
-                caption="CNN-GRU architecture (federated global model)",
+                model_arch_path,
+                caption="CNN-GRU architecture (66 input features, 35,471 parameters)",
             )
         else:
-            st.warning(
-                "federated_architecture.png not found. "
-                "Run experiments/run_federated.py to generate it."
-            )
+            st.warning(f"Architecture diagram not found: {model_arch_path}")
 
     except FileNotFoundError:
         st.error(
@@ -684,7 +681,7 @@ def render_explorer_tab(config: dict) -> None:
         selected_position = int(selected_position)
         st.session_state["sample_index"] = selected_position
 
-        model_path = resolve_federated_model_path(config, models_dir)
+        model_path = DEFAULT_V2_MODEL_PATH
         model = _load_model(model_path)
 
         # Prepared through the project's single tensor-preparation function,
@@ -745,140 +742,52 @@ def render_comparison_tab(config: dict) -> None:
     Returns:
         None
     """
-    st.header("FL vs. Centralized")
+    st.header("FL vs. Centralized (66 Features)")
 
     try:
         results_dir = config["paths"]["results_dir"]
+        comp_dir = os.path.join(results_dir, "comparison")
+        comp_csv_path = os.path.join(comp_dir, "comparison_table_v2.csv")
 
-        comparison_path = os.path.join(results_dir, "comparison_table.csv")
-        size_path = os.path.join(results_dir, "model_size_comparison.csv")
-        convergence_path = os.path.join(results_dir, "convergence_plot.png")
-        centralized_cm = os.path.join(
-            results_dir, "centralized_confusion_matrix.png"
-        )
-        federated_cm = os.path.join(
-            results_dir, "federated_confusion_matrix.png"
-        )
-
-        if os.path.exists(comparison_path):
-            st.subheader("Comparison table")
-            st.dataframe(pd.read_csv(comparison_path))
-        else:
-            st.warning(f"Missing comparison table: {comparison_path}")
-
-        if os.path.exists(size_path):
-            st.subheader("Model size comparison")
-            st.dataframe(pd.read_csv(size_path))
-        else:
-            st.warning(f"Missing model size comparison: {size_path}")
-
-        if os.path.exists(convergence_path):
-            st.subheader("Convergence")
-            st.image(convergence_path)
-        else:
-            st.warning(f"Missing convergence plot: {convergence_path}")
-
-        st.subheader("Confusion matrices")
-        left, right = st.columns(2)
-        if os.path.exists(centralized_cm):
-            left.image(centralized_cm, caption="Centralized")
-        else:
-            left.warning(f"Missing centralized confusion matrix: {centralized_cm}")
-        if os.path.exists(federated_cm):
-            right.image(federated_cm, caption="Federated")
-        else:
-            right.warning(f"Missing federated confusion matrix: {federated_cm}")
-
-        st.subheader("All model results")
-        comp_df = pd.read_csv(comparison_path).set_index("Model")
-        ml_path = os.path.join(results_dir, "baselines", "metrics.json")
-        cnn1d_path = os.path.join(results_dir, "baselines", "dl", "cnn1d_metrics.json")
-        gru_path = os.path.join(results_dir, "baselines", "dl", "gru_only_metrics.json")
-        if all(os.path.exists(p) for p in (ml_path, cnn1d_path, gru_path)):
-            with open(ml_path, "r", encoding="utf-8") as fh:
-                ml_metrics = json.load(fh)["metrics"]
-            with open(cnn1d_path, "r", encoding="utf-8") as fh:
-                cnn1d_metrics = json.load(fh)
-            with open(gru_path, "r", encoding="utf-8") as fh:
-                gru_metrics = json.load(fh)
-
-            all_rows = [
-                {
-                    "Model": "Random Forest (100 trees)",
-                    "Accuracy": ml_metrics["random_forest"]["accuracy"],
-                    "Macro F1": ml_metrics["random_forest"]["f1_macro"],
-                    "Weighted F1": ml_metrics["random_forest"]["f1_weighted"],
-                    "Macro Recall": ml_metrics["random_forest"]["recall_macro"],
-                    "Loss": ml_metrics["random_forest"]["loss"],
-                    "Train Time (s)": ml_metrics["random_forest"]["train_time_sec"],
-                },
-                {
-                    "Model": "Centralized CNN-GRU",
-                    "Accuracy": comp_df.loc["Centralized", "Accuracy"],
-                    "Macro F1": comp_df.loc["Centralized", "F1_Macro"],
-                    "Weighted F1": comp_df.loc["Centralized", "F1_Weighted"],
-                    "Macro Recall": comp_df.loc["Centralized", "Recall_Macro"],
-                    "Loss": comp_df.loc["Centralized", "Loss"],
-                    "Train Time (s)": comp_df.loc["Centralized", "Training_Time_Seconds"],
-                },
-                {
-                    "Model": "Logistic Regression",
-                    "Accuracy": ml_metrics["logistic_regression"]["accuracy"],
-                    "Macro F1": ml_metrics["logistic_regression"]["f1_macro"],
-                    "Weighted F1": ml_metrics["logistic_regression"]["f1_weighted"],
-                    "Macro Recall": ml_metrics["logistic_regression"]["recall_macro"],
-                    "Loss": ml_metrics["logistic_regression"]["loss"],
-                    "Train Time (s)": ml_metrics["logistic_regression"]["train_time_sec"],
-                },
-                {
-                    "Model": "FedAvg CNN-GRU (2c x 5r)",
-                    "Accuracy": comp_df.loc["Federated", "Accuracy"],
-                    "Macro F1": comp_df.loc["Federated", "F1_Macro"],
-                    "Weighted F1": comp_df.loc["Federated", "F1_Weighted"],
-                    "Macro Recall": comp_df.loc["Federated", "Recall_Macro"],
-                    "Loss": comp_df.loc["Federated", "Loss"],
-                    "Train Time (s)": comp_df.loc["Federated", "Training_Time_Seconds"],
-                },
-                {
-                    "Model": "GRU-only",
-                    "Accuracy": gru_metrics["accuracy"],
-                    "Macro F1": gru_metrics["f1_macro"],
-                    "Weighted F1": gru_metrics["f1_weighted"],
-                    "Macro Recall": gru_metrics["recall_macro"],
-                    "Loss": gru_metrics["loss"],
-                    "Train Time (s)": gru_metrics["train_time_sec"],
-                },
-                {
-                    "Model": "CNN-1D",
-                    "Accuracy": cnn1d_metrics["accuracy"],
-                    "Macro F1": cnn1d_metrics["f1_macro"],
-                    "Weighted F1": cnn1d_metrics["f1_weighted"],
-                    "Macro Recall": cnn1d_metrics["recall_macro"],
-                    "Loss": cnn1d_metrics["loss"],
-                    "Train Time (s)": cnn1d_metrics["train_time_sec"],
-                },
-            ]
-            st.dataframe(pd.DataFrame(all_rows), use_container_width=True)
+        if os.path.exists(comp_csv_path):
+            st.subheader("6-Model Comparison")
+            comp_df = pd.read_csv(comp_csv_path)
+            for col in ("model", "Model"):
+                if col in comp_df.columns:
+                    comp_df[col] = (
+                        comp_df[col].astype(str).str.replace(r"\s+v2\b", "", regex=True)
+                    )
+            for col in ("False Alarm Rate (FPR)", "FPR", "false_alarm_rate"):
+                if col in comp_df.columns:
+                    comp_df[col] = comp_df[col].apply(
+                        lambda x: f"{float(x) * 100:.4f}%" if pd.notna(x) else x
+                    )
+            st.dataframe(comp_df, use_container_width=True)
             st.caption(
-                "Note: Live Prediction uses the 2-client FedAvg model "
-                "(federated_global_model_keras215_v2.h5). GRU-only failed to learn "
-                "(predicted only Normal and DDoS_HTTP), and CNN-1D underfit."
+                "Note: Random Forest (centralized tree ensemble, `balanced` weights) and "
+                "both CNN-GRU models (`sqrt_balanced_cap_10.0` weights) differ in method. "
+                "Live Prediction defaults to Centralized CNN-GRU, with Federated CNN-GRU "
+                "(FedAvg 4c×20r) selectable."
             )
+        else:
+            st.warning(f"Missing comparison table: {comp_csv_path}")
 
-        comp_img_dir = os.path.join(results_dir, "comparison")
         for img_name, caption in (
-            ("accuracy_comparison.png", "Test Accuracy — All 6 Models"),
-            ("macro_f1_comparison.png", "Macro F1 — All 6 Models"),
-            ("per_class_recall_heatmap.png", "Per-Class Recall Heatmap — All 6 Models"),
+            ("accuracy_and_macro_f1_v2.png", "Test Accuracy & Macro F1 — 6 Models"),
+            ("false_alarm_rate_v2.png", "False Alarm Rate (Binary Normal vs Attack FPR) — 6 Models"),
+            ("per_class_recall_heatmap_v2.png", "Per-Class Test Recall Heatmap — 6 Models"),
+            ("federated_round_curve_v2.png", "Federated CNN-GRU Round-by-Round Validation Curve"),
         ):
-            img_path = os.path.join(comp_img_dir, img_name)
+            img_path = os.path.join(comp_dir, img_name)
             if os.path.exists(img_path):
                 st.image(img_path, caption=caption, use_column_width=True)
+            else:
+                st.warning(f"Missing comparison chart: {img_path}")
 
     except FileNotFoundError:
         st.error(
-            "Comparison results not found. "
-            "Run experiments/run_evaluation.py first."
+            "Comparison results not found under outputs/results_v2/comparison/. "
+            "Run experiments/plot_comparison_v2.py first."
         )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Comparison tab could not render: {exc}")
@@ -904,7 +813,7 @@ def render_explainability_tab(config: dict) -> None:
             config["paths"]["processed_data_file"],
         )
 
-        model_path = resolve_federated_model_path(config, models_dir)
+        model_path = DEFAULT_V2_MODEL_PATH
         background_path = os.path.join(artifacts_dir, "shap_background.npy")
 
         # Always built from the persisted background array — the dashboard
@@ -1125,7 +1034,7 @@ def _render_live_prediction_explanation(
     background_path = os.path.join(
         config["paths"]["artifacts_dir"], "shap_background.npy"
     )
-    model_path = resolve_federated_model_path(config)
+    model_path = DEFAULT_V2_MODEL_PATH
 
     if not os.path.exists(background_path):
         st.warning(
@@ -1286,13 +1195,28 @@ def render_live_prediction_tab(config: dict) -> None:
                 "Any additional columns — including `Attack_type` and "
                 "`Attack_label` — are ignored, not rejected."
             )
-            st.dataframe(
-                pd.DataFrame(
-                    {"column": expected_columns},
-                    index=range(1, len(expected_columns) + 1),
+            st.code(
+                "\n".join(
+                    f"{i}. {col}" for i, col in enumerate(expected_columns, start=1)
                 ),
-                use_container_width=True,
+                language="text",
             )
+
+        model_options = {
+            "Centralized CNN-GRU": os.path.join(
+                "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
+            ),
+            "Federated CNN-GRU (FedAvg 4c×20r)": os.path.join(
+                "outputs", "results_v2", "federated_20r_sqrt", "federated_cnn_gru_sqrt_best_v2.h5"
+            ),
+        }
+        selected_model_label = st.selectbox(
+            "Prediction model",
+            list(model_options.keys()),
+            index=0,
+            key="live_prediction_model",
+        )
+        model_path = model_options[selected_model_label]
 
         def _on_live_upload_change() -> None:
             if st.session_state.get("live_prediction_upload") is None:
@@ -1306,15 +1230,15 @@ def render_live_prediction_tab(config: dict) -> None:
         )
 
         if uploaded_file is not None:
-            model_path = resolve_federated_model_path(config, models_dir)
-            # Cached on the uploaded bytes, so choosing a row to explain re-runs
-            # the SHAP step only — not the prediction over the whole file.
-            with st.spinner("Predicting uploaded rows..."):
+            # Cached on the uploaded bytes + model_path, so switching model or
+            # row updates only what changed.
+            with st.spinner(f"Predicting uploaded rows with {selected_model_label}..."):
                 results, report, X_uploaded = _predict_uploaded_file(
                     uploaded_file.getvalue(), artifacts_dir, model_path
                 )
             st.session_state["live_prediction_state"] = {
                 "file_name": uploaded_file.name,
+                "model_label": selected_model_label,
                 "results": results,
                 "report": report,
                 "X_uploaded": X_uploaded,
@@ -1324,7 +1248,10 @@ def render_live_prediction_tab(config: dict) -> None:
             results = saved["results"]
             report = saved["report"]
             X_uploaded = saved["X_uploaded"]
-            st.caption(f"Showing last uploaded file: `{saved['file_name']}`")
+            st.caption(
+                f"Showing last uploaded file: `{saved['file_name']}` "
+                f"(model: {saved['model_label']})"
+            )
         else:
             st.info("Upload a CSV file to generate predictions.")
             return
@@ -1402,7 +1329,15 @@ def main() -> None:
     )
 
     # Load configuration AFTER set_page_config()
-    config = _load_config()
+    config = dict(_load_config())
+    # Point dashboard strictly to the leak-fixed 66-feature v2 outputs.
+    config["paths"] = {
+        **config["paths"],
+        "processed_data_dir": os.path.join("data", "processed_v2"),
+        "processed_data_file": "edge_iiotset_processed_66f.parquet",
+        "artifacts_dir": os.path.join("outputs", "artifacts_v2"),
+        "results_dir": os.path.join("outputs", "results_v2"),
+    }
 
     st.title(config["dashboard"]["title"])
 
@@ -1412,8 +1347,8 @@ def main() -> None:
             "Project Overview",
             "Dataset & Model Explorer",
             "FL vs. Centralized",
-            "Explainability",
             "Live Prediction",
+            "Explainability",
         ],
         key="active_section",
     )

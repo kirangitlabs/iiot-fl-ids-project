@@ -1,0 +1,72 @@
+2026-12-28 11:40:19.545929: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-28 11:40:19.726704: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-28 11:40:19.726852: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-28 11:40:19.747996: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-28 11:40:19.825328: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-28 11:40:19.827203: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-28 11:40:22.762997: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading 66-feature v2 dataset and artifacts...
+Centralized CNN-GRU sqrt(cap=10.0) v2: X_train=(1245087, 66, 1), X_val=(311272, 66, 1), X_test=(389090, 66, 1), classes=15, batch_size=128, epochs=20, seed=42, cw_min=0.3044, cw_max=10.0000
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch  1/20 | time=363.8s | loss=0.9364 | acc=0.8129 | val_acc=0.8823 | val_macro_f1=0.4472 | BEST
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch  2/20 | time=377.5s | loss=0.4999 | acc=0.8895 | val_acc=0.8993 | val_macro_f1=0.5379 | BEST
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch  3/20 | time=405.3s | loss=0.4428 | acc=0.9005 | val_acc=0.9008 | val_macro_f1=0.5815 | BEST
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch  4/20 | time=382.2s | loss=0.4151 | acc=0.9055 | val_acc=0.9161 | val_macro_f1=0.6076 | BEST
+Epoch  5/20 | time=391.6s | loss=0.4023 | acc=0.9087 | val_acc=0.9094 | val_macro_f1=0.5930
+Epoch  6/20 | time=387.9s | loss=0.3856 | acc=0.9151 | val_acc=0.9092 | val_macro_f1=0.6037
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch  7/20 | time=363.2s | loss=0.3734 | acc=0.9183 | val_acc=0.9165 | val_macro_f1=0.6197 | BEST
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch  8/20 | time=370.9s | loss=0.3670 | acc=0.9190 | val_acc=0.9210 | val_macro_f1=0.6506 | BEST
+Epoch  9/20 | time=404.6s | loss=0.3599 | acc=0.9208 | val_acc=0.9170 | val_macro_f1=0.6262
+Epoch 10/20 | time=407.3s | loss=0.3542 | acc=0.9226 | val_acc=0.9173 | val_macro_f1=0.6423
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch 11/20 | time=381.6s | loss=0.3508 | acc=0.9234 | val_acc=0.9280 | val_macro_f1=0.6699 | BEST
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch 12/20 | time=384.0s | loss=0.3426 | acc=0.9243 | val_acc=0.9279 | val_macro_f1=0.6969 | BEST
+Epoch 13/20 | time=381.0s | loss=0.3386 | acc=0.9242 | val_acc=0.9274 | val_macro_f1=0.6815
+Epoch 14/20 | time=370.1s | loss=0.3298 | acc=0.9250 | val_acc=0.9251 | val_macro_f1=0.6925
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch 15/20 | time=370.3s | loss=0.3230 | acc=0.9267 | val_acc=0.9294 | val_macro_f1=0.7074 | BEST
+Epoch 16/20 | time=366.7s | loss=0.3197 | acc=0.9276 | val_acc=0.9217 | val_macro_f1=0.6913
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch 17/20 | time=378.3s | loss=0.3169 | acc=0.9281 | val_acc=0.9301 | val_macro_f1=0.7296 | BEST
+Epoch 18/20 | time=406.4s | loss=0.3141 | acc=0.9284 | val_acc=0.9301 | val_macro_f1=0.7294
+Epoch 19/20 | time=365.0s | loss=0.3125 | acc=0.9288 | val_acc=0.9302 | val_macro_f1=0.6897
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Epoch 20/20 | time=376.6s | loss=0.3106 | acc=0.9291 | val_acc=0.9323 | val_macro_f1=0.7426 | BEST
+
+Evaluating BEST epoch (20, val_acc=0.9323, val_macro_f1=0.7426) on test data ONCE...
+
+DONE in 7635.14s | best_epoch=20 | test acc=0.9321 | macro_f1=0.7433 | FAR=0.005748 | TPR=0.953309 | FNR=0.046691
+Per-class recall:
+  Backdoor              : 0.9149
+  DDoS_HTTP             : 0.6318
+  DDoS_ICMP             : 0.9949
+  DDoS_TCP              : 0.9321
+  DDoS_UDP              : 1.0000
+  Fingerprinting        : 0.8187
+  MITM                  : 0.9167
+  Normal                : 0.9943
+  Password              : 0.4011
+  Port_Scanning         : 0.4981
+  Ransomware            : 0.8870
+  SQL_injection         : 0.6310
+  Uploading             : 0.4485
+  Vulnerability_scanner : 0.8468
+  XSS                   : 0.1765

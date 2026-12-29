@@ -1,0 +1,93 @@
+2026-12-28 04:59:54.022020: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-28 04:59:54.328697: E external/local_xla/xla/stream_executor/cuda/cuda_dnn.cc:9261] Unable to register cuDNN factory: Attempting to register factory for plugin cuDNN when one has already been registered
+2026-12-28 04:59:54.328866: E external/local_xla/xla/stream_executor/cuda/cuda_fft.cc:607] Unable to register cuFFT factory: Attempting to register factory for plugin cuFFT when one has already been registered
+2026-12-28 04:59:54.353625: E external/local_xla/xla/stream_executor/cuda/cuda_blas.cc:1515] Unable to register cuBLAS factory: Attempting to register factory for plugin cuBLAS when one has already been registered
+2026-12-28 04:59:54.439158: I external/local_tsl/tsl/cuda/cudart_stub.cc:31] Could not find cuda drivers on your machine, GPU will not be used.
+2026-12-28 04:59:54.440970: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-12-28 04:59:57.964731: W tensorflow/compiler/tf2tensorrt/utils/py_utils.cc:38] TF-TRT Warning: Could not find TensorRT
+Loading 66-feature v2 dataset and artifacts...
+FedAvg 20r sqrt(cap=10.0) v2: clients=4 (IID, sequential, fresh model/optimizer per client), rounds=20, local_epochs=1, proximal_mu=0.0, features=66, batch_size=128, seed=42, cw_min=0.3044, cw_max=10.0000
+Client shard sizes: [311272, 311272, 311272, 311271]
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  1/20 | time=377.7s | client_loss=1.3694 | client_acc=0.7448 | val_acc=0.7194 | val_macro_f1=0.0558 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_01.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  2/20 | time=386.5s | client_loss=0.8447 | client_acc=0.8337 | val_acc=0.8647 | val_macro_f1=0.3634 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_02.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  3/20 | time=393.6s | client_loss=0.6592 | client_acc=0.8664 | val_acc=0.8788 | val_macro_f1=0.3886 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_03.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  4/20 | time=401.6s | client_loss=0.5927 | client_acc=0.8774 | val_acc=0.9021 | val_macro_f1=0.4484 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_04.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  5/20 | time=397.3s | client_loss=0.5477 | client_acc=0.8840 | val_acc=0.8981 | val_macro_f1=0.4770 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_05.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  6/20 | time=414.1s | client_loss=0.5154 | client_acc=0.8884 | val_acc=0.9042 | val_macro_f1=0.5145 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_06.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  7/20 | time=374.5s | client_loss=0.4985 | client_acc=0.8899 | val_acc=0.9096 | val_macro_f1=0.5270 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_07.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  8/20 | time=383.2s | client_loss=0.4828 | client_acc=0.8916 | val_acc=0.9056 | val_macro_f1=0.5322 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_08.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round  9/20 | time=390.3s | client_loss=0.4665 | client_acc=0.8938 | val_acc=0.9068 | val_macro_f1=0.5680 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_09.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 10/20 | time=452.7s | client_loss=0.4505 | client_acc=0.8954 | val_acc=0.9123 | val_macro_f1=0.5823 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_10.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 11/20 | time=452.0s | client_loss=0.4376 | client_acc=0.8973 | val_acc=0.9108 | val_macro_f1=0.5757 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_11.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 12/20 | time=393.5s | client_loss=0.4264 | client_acc=0.9007 | val_acc=0.9101 | val_macro_f1=0.5815 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_12.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 13/20 | time=452.9s | client_loss=0.4185 | client_acc=0.9034 | val_acc=0.9153 | val_macro_f1=0.6032 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_13.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 14/20 | time=398.1s | client_loss=0.4106 | client_acc=0.9056 | val_acc=0.9145 | val_macro_f1=0.6047 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_14.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 15/20 | time=471.8s | client_loss=0.4054 | client_acc=0.9074 | val_acc=0.9120 | val_macro_f1=0.5828 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_15.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 16/20 | time=445.8s | client_loss=0.4023 | client_acc=0.9084 | val_acc=0.9169 | val_macro_f1=0.6029 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_16.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 17/20 | time=474.7s | client_loss=0.3965 | client_acc=0.9101 | val_acc=0.9141 | val_macro_f1=0.6037 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_17.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 18/20 | time=436.4s | client_loss=0.3930 | client_acc=0.9110 | val_acc=0.9158 | val_macro_f1=0.6242 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_18.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 19/20 | time=526.9s | client_loss=0.3875 | client_acc=0.9122 | val_acc=0.9108 | val_macro_f1=0.6328 | BEST | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_19.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+Round 20/20 | time=413.4s | client_loss=0.3856 | client_acc=0.9131 | val_acc=0.9155 | val_macro_f1=0.6235 | saved=/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/federated_20r_sqrt/rounds/round_20.h5
+/home/antigravity/kirangitlabs/iiot-fl-ids-project/.venv/lib/python3.10/site-packages/keras/src/engine/training.py:3103: UserWarning: You are saving your model as an HDF5 file via `model.save()`. This file format is considered legacy. We recommend using instead the native Keras format, e.g. `model.save('my_model.keras')`.
+  saving_api.save_model(
+
+Evaluating BEST round (19, val_acc=0.9108, val_macro_f1=0.6328) on test data ONCE...
+
+DONE in 8436.93s | best_round=19 | test acc=0.9108 | macro_f1=0.6343 | FAR=0.025664 | TPR=0.955590 | FNR=0.044410
+Per-class recall:
+  Backdoor              : 0.9534
+  DDoS_HTTP             : 0.6228
+  DDoS_ICMP             : 0.9879
+  DDoS_TCP              : 0.9167
+  DDoS_UDP              : 0.9977
+  Fingerprinting        : 0.8187
+  MITM                  : 0.9167
+  Normal                : 0.9743
+  Password              : 0.3624
+  Port_Scanning         : 0.4979
+  Ransomware            : 0.4546
+  SQL_injection         : 0.5494
+  Uploading             : 0.3868
+  Vulnerability_scanner : 0.8411
+  XSS                   : 0.2001

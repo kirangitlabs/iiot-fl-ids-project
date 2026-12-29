@@ -1,0 +1,7 @@
+model,method,class_weights,accuracy,macro_f1,false_alarm_rate,detection_rate,missed_attack_rate
+Random Forest v2,Tree ensemble (centralized),balanced,0.9805,0.9311,3.2e-05,0.991957,0.008043
+Logistic Regression v2,Linear (centralized),sqrt_balanced_cap_10.0,0.8495,0.4795,0.050296,0.749324,0.250676
+CNN-1D v2,Deep learning (centralized),sqrt_balanced_cap_10.0,0.6371,0.335,0.314649,0.949169,0.050831
+GRU-only v2,Deep learning (centralized),sqrt_balanced_cap_10.0,0.9156,0.638,0.016897,0.953282,0.046718
+Centralized CNN-GRU v2,Hybrid DL (centralized),sqrt_balanced_cap_10.0,0.9321,0.7433,0.005748,0.953309,0.046691
+Federated CNN-GRU v2 (FedAvg 4c×20r),Hybrid DL (simulated FedAvg),sqrt_balanced_cap_10.0,0.9108,0.6343,0.025664,0.95559,0.04441

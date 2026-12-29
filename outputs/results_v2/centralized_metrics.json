@@ -1,0 +1,43 @@
+{
+  "model": "centralized_cnn_gru_v2",
+  "num_features": 66,
+  "num_train_rows": 1245087,
+  "num_val_rows": 311272,
+  "num_test_rows": 389090,
+  "seed": 42,
+  "batch_size": 128,
+  "max_epochs": 20,
+  "patience": 3,
+  "epochs_completed": 20,
+  "train_time_sec": 7380.76,
+  "model_path": "/home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/centralized_cnn_gru_v2.h5",
+  "accuracy": 0.824233,
+  "macro_f1": 0.570752,
+  "weighted_f1": 0.85205,
+  "binary": {
+    "TN": 242094,
+    "FP": 37831,
+    "FN": 1547,
+    "TP": 107618,
+    "false_alarm_rate": 0.13514691435205858,
+    "attack_detection_rate": 0.9858287912792562,
+    "missed_attack_rate": 0.014171208720743829
+  },
+  "per_class_recall": {
+    "Backdoor": 0.9319,
+    "DDoS_HTTP": 0.709,
+    "DDoS_ICMP": 0.9793,
+    "DDoS_TCP": 0.3444,
+    "DDoS_UDP": 0.9775,
+    "Fingerprinting": 0.807,
+    "MITM": 1.0,
+    "Normal": 0.8649,
+    "Password": 0.142,
+    "Port_Scanning": 0.998,
+    "Ransomware": 0.9412,
+    "SQL_injection": 0.5574,
+    "Uploading": 0.3794,
+    "Vulnerability_scanner": 0.889,
+    "XSS": 0.6377
+  }
+}

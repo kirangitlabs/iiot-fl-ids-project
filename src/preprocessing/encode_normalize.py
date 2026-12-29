@@ -153,6 +153,21 @@ def fit_categorical_encoder(
 # 2b. fit_categorical_transformer  (production encoder)
 # ---------------------------------------------------------------------------
 
+def normalize_categorical_series(series: pd.Series) -> pd.Series:
+    """Normalize categorical string representations so '0' and '0.0' match.
+
+    Mixed-type CSV reads can produce both ``0`` (``"0"``) and ``0.0``
+    (``"0.0"``) for the same missing/unset protocol value. Mapping ``"0.0"``
+    and ``"-0.0"`` to ``"0"`` ensures training and CSV inference treat them
+    identically.
+    """
+    return series.astype(str).str.strip().replace({"0.0": "0", "-0.0": "0"})
+
+
+def _normalize_categorical_frame(df: pd.DataFrame) -> pd.DataFrame:
+    return df.apply(normalize_categorical_series)
+
+
 def fit_categorical_transformer(
     df: pd.DataFrame,
     low_cardinality_columns: list,
@@ -202,7 +217,7 @@ def fit_categorical_transformer(
             sparse_output=False,
             dtype=np.float32,
         )
-        onehot_encoder.fit(df[low_cardinality_columns].astype(str))
+        onehot_encoder.fit(_normalize_categorical_frame(df[low_cardinality_columns]))
         onehot_feature_names = list(
             onehot_encoder.get_feature_names_out(low_cardinality_columns)
         )
@@ -212,7 +227,9 @@ def fit_categorical_transformer(
         # normalize=True gives relative frequency, so the encoding is
         # dataset-size independent and already lies in [0, 1].
         frequency_maps[column] = (
-            df[column].astype(str).value_counts(normalize=True).to_dict()
+            normalize_categorical_series(df[column])
+            .value_counts(normalize=True)
+            .to_dict()
         )
 
     return {
@@ -255,13 +272,16 @@ def apply_categorical_transformer(
         mapping = transformer["frequency_maps"][column]
         # Unseen categories -> 0.0: "never observed in training".
         df[column] = (
-            df[column].astype(str).map(mapping).fillna(0.0).astype(np.float32)
+            normalize_categorical_series(df[column])
+            .map(mapping)
+            .fillna(0.0)
+            .astype(np.float32)
         )
 
     onehot_columns = transformer["onehot_columns"]
     if onehot_columns and transformer["onehot_encoder"] is not None:
         encoded = transformer["onehot_encoder"].transform(
-            df[onehot_columns].astype(str)
+            _normalize_categorical_frame(df[onehot_columns])
         )
         encoded_frame = pd.DataFrame(
             encoded,

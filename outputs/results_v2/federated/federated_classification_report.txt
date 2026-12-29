@@ -1,0 +1,21 @@
+                       precision    recall  f1-score   support
+
+             Backdoor     0.0000    0.0000    0.0000      4805
+            DDoS_HTTP     0.0000    0.0000    0.0000      9709
+            DDoS_ICMP     0.0000    0.0000    0.0000     13588
+             DDoS_TCP     0.0000    0.0000    0.0000     10012
+             DDoS_UDP     0.0000    0.0000    0.0000     24313
+       Fingerprinting     0.0000    0.0000    0.0000       171
+                 MITM     0.0002    1.0000    0.0004        72
+               Normal     1.0000    0.1189    0.2125    279925
+             Password     0.0000    0.0000    0.0000      9987
+        Port_Scanning     0.0000    0.0000    0.0000      3995
+           Ransomware     0.0000    0.0000    0.0000      1938
+        SQL_injection     0.0000    0.0000    0.0000     10165
+            Uploading     0.0000    0.0000    0.0000      7391
+Vulnerability_scanner     0.0000    0.0000    0.0000     10005
+                  XSS     0.0000    0.0000    0.0000      3014
+
+             accuracy                         0.0857    389090
+            macro avg     0.0667    0.0746    0.0142    389090
+         weighted avg     0.7194    0.0857    0.1529    389090

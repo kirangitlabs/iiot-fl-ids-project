@@ -63,6 +63,10 @@ dataset:
     #   memorises specific attack payloads rather than learning generalisable
     #   behaviour.
     - "http.request.uri.query"
+    # http.referer / http.request.version: one-hot values embed literal attack
+    #   payload strings and version markers (HTTP payload leakage check).
+    - "http.referer"
+    - "http.request.version"
   categorical_column_rule: "cardinality"    # "cardinality" (production) splits categoricals into
                                             # low/high-cardinality groups so nominal features are
                                             # one-hot encoded instead of ordinal-encoded.
@@ -151,4 +155,4 @@ explainability:
   background_size: 100
 
 dashboard:
-  title: "IIoT Federated Intrusion Detection Dashboard"
+  title: "Federated Intrusion Detection for Industrial IoT"

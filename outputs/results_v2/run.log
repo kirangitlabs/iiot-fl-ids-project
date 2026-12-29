@@ -1,0 +1,45 @@
+Loading 66-feature v2 dataset and artifacts...
+Confirmed shapes: X_train=(1245087, 66), X_test=(389090, 66), num_features=66, num_classes=15
+
+=== Training random_forest ===
+Saved model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/random_forest_v2.joblib (79.61s)
+[random_forest] acc=0.9805 | macro_f1=0.9311 | FAR=0.000032 | TPR=0.991957 | FNR=0.008043 | time=79.61s
+Per-class recall:
+  Backdoor              : 0.9840
+  DDoS_HTTP             : 0.8036
+  DDoS_ICMP             : 1.0000
+  DDoS_TCP              : 0.9999
+  DDoS_UDP              : 1.0000
+  Fingerprinting        : 0.8772
+  MITM                  : 1.0000
+  Normal                : 1.0000
+  Password              : 0.8028
+  Port_Scanning         : 0.9997
+  Ransomware            : 0.9226
+  SQL_injection         : 0.8573
+  Uploading             : 0.8731
+  Vulnerability_scanner : 0.9645
+  XSS                   : 0.7668
+
+=== Training logistic_regression ===
+Logistic Regression n_iter_=[1008], converged=True
+Saved model to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2/logistic_regression_v2.joblib (1294.40s)
+[logistic_regression] acc=0.4600 | macro_f1=0.3812 | FAR=0.611975 | TPR=0.997005 | FNR=0.002995 | time=1294.40s
+Per-class recall:
+  Backdoor              : 0.7122
+  DDoS_HTTP             : 0.4391
+  DDoS_ICMP             : 0.9589
+  DDoS_TCP              : 0.8954
+  DDoS_UDP              : 0.9806
+  Fingerprinting        : 0.8187
+  MITM                  : 1.0000
+  Normal                : 0.3880
+  Password              : 0.1160
+  Port_Scanning         : 0.5049
+  Ransomware            : 0.2621
+  SQL_injection         : 0.3660
+  Uploading             : 0.0664
+  Vulnerability_scanner : 0.8396
+  XSS                   : 0.1072
+
+ALL DONE. Saved outputs to /home/antigravity/kirangitlabs/iiot-fl-ids-project/outputs/results_v2
