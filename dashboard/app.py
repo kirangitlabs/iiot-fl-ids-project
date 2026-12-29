@@ -508,19 +508,12 @@ def _score_single_sample(
 # ---------------------------------------------------------------------------
 
 _PROJECT_DESCRIPTION = (
-    "A simulation-only Industrial IoT intrusion detection system. A single "
-    "CNN-GRU architecture is trained two ways — federated (Flower + Ray actors "
-    "holding an IID partition; saved model trained with FedAvg, code also "
-    "supports FedProx via proximal_mu) and centralized on "
-    "the full training split — so the two training paradigms can be compared "
-    "side by side on identical held-out data. Predictions are explained with "
-    "SHAP. This demonstrates simulated federated learning and data locality: "
-    "the server-side driver loads the full processed dataset before "
-    "partitioning it, and differential privacy, secure aggregation, and "
-    "encrypted model updates are not implemented, so no formal privacy "
-    "guarantee is established. This dashboard is strictly read-only: it "
-    "displays artifacts produced by the experiment scripts and never trains, "
-    "partitions, or reprocesses anything."
+    "This system detects attacks in Industrial IoT traffic using a CNN-GRU model. "
+    "It classifies each record as Normal or one of 14 attack types. The model is "
+    "trained centrally and with simulated federated learning (FedAvg, 4 clients, "
+    "20 rounds) and compared with other models. Predictions are explained with "
+    "SHAP. Federated learning is simulated on one machine; differential privacy, "
+    "secure aggregation and encryption are not implemented."
 )
 
 
@@ -546,7 +539,6 @@ def render_overview_tab(config: dict) -> None:
         results_dir = config["paths"]["results_dir"]
         models_dir = config["paths"]["models_dir"]
 
-        st.subheader(config["dashboard"]["title"])
         st.write(_PROJECT_DESCRIPTION)
 
         _, feature_columns, _, class_mapping = _load_artifacts(artifacts_dir)
@@ -750,7 +742,7 @@ def render_comparison_tab(config: dict) -> None:
     Returns:
         None
     """
-    st.header("FL vs. Centralized (66 Leak-Fixed Features)")
+    st.header("FL vs. Centralized (66 Features)")
 
     try:
         results_dir = config["paths"]["results_dir"]
@@ -760,10 +752,11 @@ def render_comparison_tab(config: dict) -> None:
         if os.path.exists(comp_csv_path):
             st.subheader("6-Model Comparison")
             comp_df = pd.read_csv(comp_csv_path)
-            if "Model" in comp_df.columns:
-                comp_df["Model"] = (
-                    comp_df["Model"].astype(str).str.replace(r"\s+v2\b", "", regex=True)
-                )
+            for col in ("model", "Model"):
+                if col in comp_df.columns:
+                    comp_df[col] = (
+                        comp_df[col].astype(str).str.replace(r"\s+v2\b", "", regex=True)
+                    )
             for col in ("False Alarm Rate (FPR)", "FPR", "false_alarm_rate"):
                 if col in comp_df.columns:
                     comp_df[col] = comp_df[col].apply(
