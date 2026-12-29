@@ -1,8 +1,8 @@
-# SecureNet-IIoT — Federated Intrusion Detection for Industrial IoT 
+# SecureNet-IIoT — Federated Intrusion Detection for Industrial IoT
 
-A **simulated** federated intrusion detection system for Industrial IoT network traffic on the **Edge-IIoTset** dataset. This `leakfix` branch documents and ships the **v2 leak-fixed pipeline (66 features)**, replacing the earlier 88-feature results.
+A **simulated** federated intrusion detection system for Industrial IoT network traffic on the **Edge-IIoTset** dataset using a **66-feature pipeline** (replacing the earlier 88-feature results).
 
-A lightweight CNN-GRU classifier is trained both centrally and via simulated federated averaging (`FedAvg`, 4 IID clients × 20 rounds × 1 local epoch) alongside four baselines (Random Forest, Logistic Regression, CNN-1D, GRU-only). All six v2 models are evaluated on the same 389,090 held-out test rows. A read-only Streamlit dashboard exposes the v2 comparison results, graphs, and live prediction on uploaded CSV files.
+A lightweight CNN-GRU classifier is trained both centrally and via simulated federated averaging (`FedAvg`, 4 IID clients × 20 rounds × 1 local epoch) alongside four baselines (Random Forest, Logistic Regression, CNN-1D, GRU-only). All six models are evaluated on the same 389,090 held-out test rows. A read-only Streamlit dashboard exposes the comparison results, graphs, and live prediction on uploaded CSV files.
 
 ### Privacy scope
 

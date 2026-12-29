@@ -1182,7 +1182,7 @@ def render_live_prediction_tab(config: dict) -> None:
         st.write(
             "Upload a network-traffic CSV in the raw Edge-IIoTset column "
             "format. Each row is passed through the project's existing "
-            "preprocessing artifacts and the federated global CNN-GRU model."
+            "preprocessing artifacts and the selected model."
         )
 
         summary_row = st.columns(3)
