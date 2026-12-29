@@ -1,4 +1,4 @@
-# SecureNet-IIoT — Federated Intrusion Detection for Industrial IoT (v2)
+# SecureNet-IIoT — Federated Intrusion Detection for Industrial IoT 
 
 A **simulated** federated intrusion detection system for Industrial IoT network traffic on the **Edge-IIoTset** dataset. This `leakfix` branch documents and ships the **v2 leak-fixed pipeline (66 features)**, replacing the earlier 88-feature results.
 
