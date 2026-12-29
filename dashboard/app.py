@@ -588,20 +588,15 @@ def render_overview_tab(config: dict) -> None:
                 "Run experiments/run_preprocessing.py to generate it."
             )
 
-        st.subheader("Federated architecture")
-        federated_architecture_path = os.path.join(
-            models_dir, "federated_architecture.png"
-        )
-        if os.path.exists(federated_architecture_path):
+        st.subheader("Model architecture (66 input features)")
+        model_arch_path = os.path.join("docs", "model-architecture-66f.png")
+        if os.path.exists(model_arch_path):
             st.image(
-                federated_architecture_path,
-                caption="CNN-GRU architecture (federated global model)",
+                model_arch_path,
+                caption="CNN-GRU architecture (66 input features, 35,471 parameters)",
             )
         else:
-            st.warning(
-                "federated_architecture.png not found. "
-                "Run experiments/run_federated.py to generate it."
-            )
+            st.warning(f"Architecture diagram not found: {model_arch_path}")
 
     except FileNotFoundError:
         st.error(
@@ -755,7 +750,7 @@ def render_comparison_tab(config: dict) -> None:
     Returns:
         None
     """
-    st.header("FL vs. Centralized (v2 — 66 Leak-Fixed Features)")
+    st.header("FL vs. Centralized (66 Leak-Fixed Features)")
 
     try:
         results_dir = config["paths"]["results_dir"]
@@ -763,28 +758,38 @@ def render_comparison_tab(config: dict) -> None:
         comp_csv_path = os.path.join(comp_dir, "comparison_table_v2.csv")
 
         if os.path.exists(comp_csv_path):
-            st.subheader("6-Model v2 Comparison")
-            st.dataframe(pd.read_csv(comp_csv_path), use_container_width=True)
+            st.subheader("6-Model Comparison")
+            comp_df = pd.read_csv(comp_csv_path)
+            if "Model" in comp_df.columns:
+                comp_df["Model"] = (
+                    comp_df["Model"].astype(str).str.replace(r"\s+v2\b", "", regex=True)
+                )
+            for col in ("False Alarm Rate (FPR)", "FPR", "false_alarm_rate"):
+                if col in comp_df.columns:
+                    comp_df[col] = comp_df[col].apply(
+                        lambda x: f"{float(x) * 100:.4f}%" if pd.notna(x) else x
+                    )
+            st.dataframe(comp_df, use_container_width=True)
             st.caption(
-                "Note: Random Forest v2 (centralized tree ensemble, `balanced` weights) and "
-                "both CNN-GRU v2 models (`sqrt_balanced_cap_10.0` weights) differ in method. "
-                "Live Prediction defaults to Centralized CNN-GRU v2, with Federated CNN-GRU v2 "
+                "Note: Random Forest (centralized tree ensemble, `balanced` weights) and "
+                "both CNN-GRU models (`sqrt_balanced_cap_10.0` weights) differ in method. "
+                "Live Prediction defaults to Centralized CNN-GRU, with Federated CNN-GRU "
                 "(FedAvg 4c×20r) selectable."
             )
         else:
-            st.warning(f"Missing v2 comparison table: {comp_csv_path}")
+            st.warning(f"Missing comparison table: {comp_csv_path}")
 
         for img_name, caption in (
-            ("accuracy_and_macro_f1_v2.png", "Test Accuracy & Macro F1 — 6 Models (v2)"),
-            ("false_alarm_rate_v2.png", "False Alarm Rate (Binary Normal vs Attack FPR) — 6 Models (v2)"),
-            ("per_class_recall_heatmap_v2.png", "Per-Class Test Recall Heatmap — 6 Models (v2)"),
-            ("federated_round_curve_v2.png", "Federated CNN-GRU v2 Round-by-Round Validation Curve"),
+            ("accuracy_and_macro_f1_v2.png", "Test Accuracy & Macro F1 — 6 Models"),
+            ("false_alarm_rate_v2.png", "False Alarm Rate (Binary Normal vs Attack FPR) — 6 Models"),
+            ("per_class_recall_heatmap_v2.png", "Per-Class Test Recall Heatmap — 6 Models"),
+            ("federated_round_curve_v2.png", "Federated CNN-GRU Round-by-Round Validation Curve"),
         ):
             img_path = os.path.join(comp_dir, img_name)
             if os.path.exists(img_path):
                 st.image(img_path, caption=caption, use_column_width=True)
             else:
-                st.warning(f"Missing v2 comparison chart: {img_path}")
+                st.warning(f"Missing comparison chart: {img_path}")
 
     except FileNotFoundError:
         st.error(
@@ -1205,10 +1210,10 @@ def render_live_prediction_tab(config: dict) -> None:
             )
 
         model_options = {
-            "Centralized CNN-GRU v2": os.path.join(
+            "Centralized CNN-GRU": os.path.join(
                 "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
             ),
-            "Federated CNN-GRU v2 (FedAvg 4c×20r)": os.path.join(
+            "Federated CNN-GRU (FedAvg 4c×20r)": os.path.join(
                 "outputs", "results_v2", "federated_20r_sqrt", "federated_cnn_gru_sqrt_best_v2.h5"
             ),
         }

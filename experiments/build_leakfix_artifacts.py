@@ -163,7 +163,7 @@ def main() -> None:
     rng = np.random.default_rng(42)
     bg_rows = old_shap_bg.shape[0]
     chosen = rng.choice(train_final_idx, size=bg_rows, replace=False)
-    shap_bg = new_df.iloc[chosen][new_features].to_numpy(dtype=np.float32)
+    shap_bg = new_df.iloc[chosen][new_features].to_numpy(dtype=np.float32)[:, :, np.newaxis]
     np.save(os.path.join(DST_ARTIFACTS, "shap_background.npy"), shap_bg)
     print(f"Saved artifacts to {DST_ARTIFACTS} | shap_background shape={shap_bg.shape}")
 
