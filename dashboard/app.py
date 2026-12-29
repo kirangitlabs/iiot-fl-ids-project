@@ -1337,6 +1337,7 @@ def main() -> None:
         "processed_data_file": "edge_iiotset_processed_66f.parquet",
         "artifacts_dir": os.path.join("outputs", "artifacts_v2"),
         "results_dir": os.path.join("outputs", "results_v2"),
+        "shap_plots_dir": os.path.join("outputs", "results_v2", "shap_plots"),
     }
 
     st.title(config["dashboard"]["title"])
