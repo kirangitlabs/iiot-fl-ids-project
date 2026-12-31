@@ -40,9 +40,11 @@ identifier columns dropped by ``config["dataset"]["drop_columns"]``, and the
 ignored rather than rejected.
 """
 
+import ipaddress
 import json
 import os
 import pickle
+import re
 
 import numpy as np
 import pandas as pd
@@ -403,6 +405,19 @@ DEFAULT_COLUMN_ALIASES = {
 #: Source column names that must never be mapped as model input features.
 PROTECTED_LABEL_COLUMNS = {"attack_type", "attack_label"}
 
+#: Display-only IP/ARP/timestamp columns kept for Incident Report only — never
+#: passed to the model.
+PROTECTED_DISPLAY_COLUMNS = {
+    "ip.src_host",
+    "ip.dst_host",
+    "arp.src.proto_ipv4",
+    "arp.dst.proto_ipv4",
+    "frame.time",
+}
+
+UNAVAILABLE_TEXT = "Not available in this file"
+DEFAULT_ATTACK_GUIDANCE_PATH = os.path.join("configs", "attack_guidance.json")
+
 #: Generic alias names whose protocol is ambiguous (flagged as risky mappings).
 RISKY_GENERIC_ALIASES = {
     "dst_port",
@@ -531,6 +546,10 @@ def suggest_column_mappings(
         c for c in source_cols if str(c).strip().lower() in PROTECTED_LABEL_COLUMNS
     ]
     protected_set = set(protected_columns)
+    display_only_columns = [
+        c for c in source_cols if str(c).strip().lower() in PROTECTED_DISPLAY_COLUMNS
+    ]
+    display_only_set = set(display_only_columns)
 
     used_source_cols = set()
     used_targets = set()
@@ -542,6 +561,7 @@ def suggest_column_mappings(
             col not in used_source_cols
             and col not in empty_set
             and col not in protected_set
+            and col not in display_only_set
             and target in required_set
             and target not in used_targets
         )
@@ -595,6 +615,7 @@ def suggest_column_mappings(
         "protocol_warnings": protocol_warnings,
         "empty_columns": empty_columns,
         "protected_columns": protected_columns,
+        "display_only_columns": display_only_columns,
         "extra_columns": extra_columns,
     }
 
@@ -810,6 +831,10 @@ def adapt_dataframe_for_inference(
             if str(src).strip().lower() in PROTECTED_LABEL_COLUMNS:
                 raise InvalidInputError(
                     f"Label column '{src}' cannot be mapped as a model input feature."
+                )
+            if str(src).strip().lower() in PROTECTED_DISPLAY_COLUMNS:
+                raise InvalidInputError(
+                    f"Display-only column '{src}' cannot be mapped as a model input feature."
                 )
             if dst not in required_set:
                 raise InvalidInputError(
@@ -1127,8 +1152,329 @@ def predict_dataframe(
             artifacts,
             num_skipped_bad_rows=len(report["invalid_row_numbers"]),
         )
+        metadata_df = extract_display_metadata(df, report["row_numbers"])
+        report["incident_report"] = build_incident_report(
+            results,
+            metadata_df,
+            report["schema_report"],
+            guidance_map=load_attack_guidance(),
+        )
 
     if return_features:
         return results, report, X
 
     return results, report
+
+
+# ---------------------------------------------------------------------------
+# Display-only Incident Report helpers (no AI/API calls; read-only)
+# ---------------------------------------------------------------------------
+
+_YEAR_TIME_RE = re.compile(
+    r"^(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d+))?$"
+)
+_TIME_ONLY_RE = re.compile(r"^(\d{1,2}):(\d{2}):(\d{2})(?:\.(\d+))?$")
+
+
+def _parse_valid_ip(value) -> str:
+    """Return canonical IP string if valid and non-unspecified, else None."""
+    if value is None or pd.isna(value):
+        return None
+    s = str(value).strip()
+    if not s or s.lower() in {"0", "0.0", "nan", "none", "null"}:
+        return None
+    try:
+        ip_obj = ipaddress.ip_address(s)
+    except ValueError:
+        return None
+    if ip_obj.is_unspecified:
+        return None
+    return str(ip_obj)
+
+
+def _parse_frame_time_value(value):
+    """Parse a frame.time cell without inventing a missing date.
+
+    Returns ``(kind, sort_key, display_text)`` where ``kind`` is one of:
+      - ``"full"``: full calendar date and time
+      - ``"no_full_date"``: time-only or year+time (no month/day); never invents a date
+      - ``None``: unreadable/missing
+    """
+    if value is None or pd.isna(value):
+        return None, None, None
+    raw = str(value).strip()
+    if not raw or raw.lower() in {"0", "0.0", "nan", "none", "null"}:
+        return None, None, None
+
+    # Edge-IIoTset-style "2021 11:44:10.081753000" (year + time, no month/day).
+    m_yt = _YEAR_TIME_RE.match(raw)
+    if m_yt:
+        yr, hh, mm, ss, sub = m_yt.groups()
+        hh_i, mm_i, ss_i = int(hh), int(mm), int(ss)
+        if 0 <= hh_i < 24 and 0 <= mm_i < 60 and 0 <= ss_i < 60:
+            sub_f = float(f"0.{sub}") if sub else 0.0
+            return (
+                "no_full_date",
+                (int(yr), hh_i, mm_i, ss_i, sub_f),
+                f"No full date ({raw})",
+            )
+        return None, None, None
+
+    # Time-only "11:44:10.081753" (no date at all — never invent today's date).
+    m_t = _TIME_ONLY_RE.match(raw)
+    if m_t:
+        hh, mm, ss, sub = m_t.groups()
+        hh_i, mm_i, ss_i = int(hh), int(mm), int(ss)
+        if 0 <= hh_i < 24 and 0 <= mm_i < 60 and 0 <= ss_i < 60:
+            sub_f = float(f"0.{sub}") if sub else 0.0
+            return (
+                "no_full_date",
+                (0, hh_i, mm_i, ss_i, sub_f),
+                f"No full date (time only: {raw})",
+            )
+        return None, None, None
+
+    # Full date + time (require at least a 4-digit year and a month/day separator
+    # or month name so pandas does not invent a date for bare numbers).
+    has_date_hint = bool(
+        re.search(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}", raw)
+        or re.search(r"\d{1,2}[-/]\d{1,2}[-/]\d{4}", raw)
+        or re.search(
+            r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b",
+            raw,
+            re.IGNORECASE,
+        )
+    )
+    if not has_date_hint:
+        return None, None, None
+
+    try:
+        ts = pd.to_datetime(raw, errors="raise")
+        if pd.isna(ts):
+            return None, None, None
+        return "full", ts.value, ts.strftime("%Y-%m-%d %H:%M:%S")
+    except (ValueError, TypeError, OverflowError):
+        return None, None, None
+
+
+def load_attack_guidance(path: str = None) -> dict:
+    """Load severity, meaning, and precautions for all 14 attack types."""
+    target = path or DEFAULT_ATTACK_GUIDANCE_PATH
+    if not os.path.exists(target):
+        return {}
+    with open(target, "r", encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def extract_display_metadata(
+    df: pd.DataFrame,
+    row_numbers: np.ndarray,
+) -> pd.DataFrame:
+    """Extract display-only source IP, target IP, and frame.time aligned by row number."""
+    col_lookup = {str(c).strip().lower(): c for c in df.columns}
+    idx = np.asarray(row_numbers, dtype=int) - 1
+
+    def _get_col(name: str):
+        col = col_lookup.get(name)
+        return df.iloc[idx][col].tolist() if col is not None else [None] * len(idx)
+
+    ip_src = _get_col("ip.src_host")
+    arp_src = _get_col("arp.src.proto_ipv4")
+    ip_dst = _get_col("ip.dst_host")
+    arp_dst = _get_col("arp.dst.proto_ipv4")
+    raw_times = _get_col("frame.time")
+
+    source_ips = [
+        _parse_valid_ip(a) or _parse_valid_ip(b) for a, b in zip(ip_src, arp_src)
+    ]
+    target_ips = [
+        _parse_valid_ip(a) or _parse_valid_ip(b) for a, b in zip(ip_dst, arp_dst)
+    ]
+
+    return pd.DataFrame(
+        {
+            "row": np.asarray(row_numbers, dtype=int),
+            "source_ip": source_ips,
+            "target_ip": target_ips,
+            "frame_time_raw": raw_times,
+        }
+    )
+
+
+def _format_top_ips(values: list, limit: int = 5) -> str:
+    clean = [v for v in values if v is not None]
+    if not clean:
+        return UNAVAILABLE_TEXT
+    counts = pd.Series(clean).value_counts().head(limit)
+    return ", ".join(f"{ip} ({int(cnt)})" for ip, cnt in counts.items())
+
+
+def _summarize_times(raw_values: list) -> tuple:
+    parsed_full = []
+    parsed_partial = []
+    for v in raw_values:
+        kind, key, text = _parse_frame_time_value(v)
+        if kind == "full":
+            parsed_full.append((key, text))
+        elif kind == "no_full_date":
+            parsed_partial.append((key, text))
+
+    if parsed_full:
+        parsed_full.sort(key=lambda item: item[0])
+        return parsed_full[0][1], parsed_full[-1][1]
+    if parsed_partial:
+        parsed_partial.sort(key=lambda item: item[0])
+        return parsed_partial[0][1], parsed_partial[-1][1]
+    return UNAVAILABLE_TEXT, UNAVAILABLE_TEXT
+
+
+def build_incident_report(
+    results: pd.DataFrame,
+    metadata_df: pd.DataFrame,
+    schema_report: dict,
+    guidance_map: dict = None,
+) -> dict:
+    """Build a structured Incident Report for predicted attacks only.
+
+    Calls them "predicted attacks", "source IP", and "target IP" (never
+    calling a source IP "the attacker").
+    """
+    guidance = guidance_map if guidance_map is not None else {}
+    match_level = str((schema_report or {}).get("match_level", "Unknown"))
+    unreliable = match_level.startswith("Partial")
+
+    total_predicted = int(len(results))
+    if total_predicted == 0 or "status" not in results.columns:
+        return {
+            "unreliable": unreliable,
+            "match_level": match_level,
+            "total_predicted_rows": 0,
+            "total_predicted_attacks": 0,
+            "entries": [],
+        }
+
+    merged = results.merge(metadata_df, on="row", how="left")
+    attacks = merged[merged["status"] == "Attack"].copy()
+    total_attacks = int(len(attacks))
+
+    entries = []
+    if total_attacks > 0:
+        for attack_type, grp in attacks.groupby("predicted_class", sort=True):
+            count = int(len(grp))
+            share_attacks = float(count / total_attacks)
+            share_all = float(count / total_predicted)
+            avg_conf = float(grp["confidence"].astype(float).mean())
+            top_src = _format_top_ips(grp["source_ip"].tolist())
+            top_dst = _format_top_ips(grp["target_ip"].tolist())
+            first_seen, last_seen = _summarize_times(grp["frame_time_raw"].tolist())
+
+            info = guidance.get(attack_type, {})
+            entries.append(
+                {
+                    "predicted_attack": str(attack_type),
+                    "severity": str(info.get("severity", "Unknown")),
+                    "row_count": count,
+                    "share_of_attacks": share_attacks,
+                    "share_of_all_rows": share_all,
+                    "avg_confidence": avg_conf,
+                    "top_source_ips": top_src,
+                    "top_target_ips": top_dst,
+                    "first_seen": first_seen,
+                    "last_seen": last_seen,
+                    "meaning": str(info.get("meaning", UNAVAILABLE_TEXT)),
+                    "precautions": list(info.get("precautions", [])),
+                }
+            )
+        entries.sort(key=lambda e: (-e["row_count"], e["predicted_attack"]))
+
+    return {
+        "unreliable": unreliable,
+        "match_level": match_level,
+        "total_predicted_rows": total_predicted,
+        "total_predicted_attacks": total_attacks,
+        "entries": entries,
+    }
+
+
+def incident_report_to_csv_df(incident_report: dict) -> pd.DataFrame:
+    """Convert an incident report dict into a flat DataFrame for CSV download."""
+    rows = []
+    status_note = (
+        "Unreliable (partial column match)"
+        if incident_report.get("unreliable")
+        else "Match level: " + str(incident_report.get("match_level", "Unknown"))
+    )
+    for e in incident_report.get("entries", []):
+        rows.append(
+            {
+                "predicted_attack": e["predicted_attack"],
+                "severity": e["severity"],
+                "row_count": e["row_count"],
+                "share_of_predicted_attacks_pct": round(
+                    e["share_of_attacks"] * 100.0, 2
+                ),
+                "avg_confidence": round(e["avg_confidence"], 4),
+                "top_source_ips": e["top_source_ips"],
+                "top_target_ips": e["top_target_ips"],
+                "first_seen": e["first_seen"],
+                "last_seen": e["last_seen"],
+                "meaning": e["meaning"],
+                "precautions": " | ".join(e["precautions"]),
+                "report_reliability": status_note,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def format_incident_report_markdown(incident_report: dict) -> str:
+    """Render an incident report dict as clean Markdown for download."""
+    lines = [
+        "# Incident Report (Predicted Attacks)",
+        "",
+        f"- **Match level:** {incident_report.get('match_level', 'Unknown')}",
+        f"- **Total predicted rows:** {incident_report.get('total_predicted_rows', 0):,}",
+        f"- **Total predicted attacks:** {incident_report.get('total_predicted_attacks', 0):,}",
+    ]
+    if incident_report.get("unreliable"):
+        lines.extend(
+            [
+                "",
+                "> **Warning:** This report is marked **unreliable** because the uploaded file had a **partial** column match (missing columns were filled with `0`).",
+            ]
+        )
+
+    entries = incident_report.get("entries", [])
+    if not entries:
+        lines.extend(["", "No predicted attacks were found in the predicted rows."])
+        return "\n".join(lines) + "\n"
+
+    lines.extend(
+        [
+            "",
+            "| Predicted attack | Severity | Rows | Share | Avg confidence | Top source IPs | Top target IPs | First seen | Last seen |",
+            "| --- | --- | ---: | ---: | ---: | --- | --- | --- | --- |",
+        ]
+    )
+    for e in entries:
+        lines.append(
+            f"| {e['predicted_attack']} | {e['severity']} | {e['row_count']:,} | "
+            f"{e['share_of_attacks'] * 100:.1f}% | {e['avg_confidence']:.4f} | "
+            f"{e['top_source_ips']} | {e['top_target_ips']} | "
+            f"{e['first_seen']} | {e['last_seen']} |"
+        )
+
+    lines.append("")
+    for e in entries:
+        lines.extend(
+            [
+                f"## {e['predicted_attack']} ({e['severity']})",
+                f"- **Meaning:** {e['meaning']}",
+                "- **Precautions:**",
+            ]
+        )
+        for p in e["precautions"]:
+            lines.append(f"  - {p}")
+        lines.append("")
+
+    return "\n".join(lines)
+

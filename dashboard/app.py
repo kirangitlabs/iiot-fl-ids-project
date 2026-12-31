@@ -48,7 +48,9 @@ from src.explainability.shap_utils import (
 )
 from src.inference.predict import (
     InvalidInputError,
+    format_incident_report_markdown,
     get_expected_input_columns,
+    incident_report_to_csv_df,
     load_inference_artifacts,
     load_inference_model,
     predict_dataframe,
@@ -1257,6 +1259,11 @@ def render_live_prediction_tab(config: dict) -> None:
                     "Label column(s) kept out of model inputs: "
                     + ", ".join(f"`{c}`" for c in suggestion["protected_columns"])
                 )
+            if suggestion.get("display_only_columns"):
+                st.info(
+                    "Display-only column(s) kept for Incident Report (never passed to model): "
+                    + ", ".join(f"`{c}`" for c in suggestion["display_only_columns"])
+                )
             if suggestion["empty_columns"]:
                 st.caption(
                     "Completely empty column(s) excluded from matching: "
@@ -1269,6 +1276,7 @@ def render_live_prediction_tab(config: dict) -> None:
                 c
                 for c in preview_df.columns
                 if c not in set(suggestion["protected_columns"])
+                and c not in set(suggestion.get("display_only_columns", []))
                 and c not in set(suggestion["empty_columns"])
             ]
 
@@ -1577,6 +1585,70 @@ def render_live_prediction_tab(config: dict) -> None:
             file_name="predictions.csv",
             mime="text/csv",
         )
+
+        incident_report = report.get("incident_report")
+        if incident_report is not None:
+            st.subheader("4. Incident Report (Predicted Attacks)")
+            if incident_report.get("unreliable"):
+                st.warning(
+                    "This incident report is marked **unreliable** because the "
+                    "uploaded file had a **partial** column match (missing "
+                    "columns were filled with `0`)."
+                )
+            st.caption(
+                "Source IP and target IP are display-only values from the "
+                "uploaded file (never passed to the model). A source IP is "
+                "not confirmed as an attacker."
+            )
+
+            entries = incident_report.get("entries", [])
+            if not entries:
+                st.info("No predicted attacks were found in the predicted rows.")
+            else:
+                table_rows = [
+                    {
+                        "Predicted attack": e["predicted_attack"],
+                        "Severity": e["severity"],
+                        "Row count": e["row_count"],
+                        "Share": f"{e['share_of_attacks'] * 100:.1f}%",
+                        "Avg confidence": f"{e['avg_confidence']:.4f}",
+                        "Top source IPs": e["top_source_ips"],
+                        "Top target IPs": e["top_target_ips"],
+                        "First seen": e["first_seen"],
+                        "Last seen": e["last_seen"],
+                    }
+                    for e in entries
+                ]
+                st.table(pd.DataFrame(table_rows))
+
+                for e in entries:
+                    with st.expander(
+                        f"{e['predicted_attack']} — {e['severity']} "
+                        f"({e['row_count']} row(s))"
+                    ):
+                        st.markdown(f"**Meaning:** {e['meaning']}")
+                        if e["precautions"]:
+                            st.markdown("**Precautions:**")
+                            for p in e["precautions"]:
+                                st.markdown(f"- {p}")
+
+                dl_md, dl_csv = st.columns(2)
+                dl_md.download_button(
+                    "Download Incident Report (Markdown)",
+                    data=format_incident_report_markdown(incident_report).encode(
+                        "utf-8"
+                    ),
+                    file_name="incident_report.md",
+                    mime="text/markdown",
+                )
+                dl_csv.download_button(
+                    "Download Incident Report (CSV)",
+                    data=incident_report_to_csv_df(incident_report)
+                    .to_csv(index=False)
+                    .encode("utf-8"),
+                    file_name="incident_report.csv",
+                    mime="text/csv",
+                )
 
         _render_live_prediction_explanation(
             config, results, X_uploaded, artifacts

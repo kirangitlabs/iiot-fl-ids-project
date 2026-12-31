@@ -1,0 +1,136 @@
+{
+  "Backdoor": {
+    "severity": "Critical",
+    "meaning": "Possible hidden remote access channel allowing unauthorized control over a device or service.",
+    "precautions": [
+      "Isolate the affected host or segment from the network.",
+      "Review running processes, startup items, and unexpected open ports.",
+      "Rotate credentials and revoke active sessions or keys.",
+      "Rebuild the device from a trusted image if compromise is confirmed."
+    ]
+  },
+  "DDoS_HTTP": {
+    "severity": "High",
+    "meaning": "Flood of HTTP requests intended to exhaust web or API server capacity.",
+    "precautions": [
+      "Enable rate limiting or request throttling at the gateway or WAF.",
+      "Temporarily block abusive source IPs after verifying they are not legitimate clients.",
+      "Scale or cache read-heavy endpoints where possible.",
+      "Monitor HTTP error rates and backend resource usage."
+    ]
+  },
+  "DDoS_ICMP": {
+    "severity": "High",
+    "meaning": "High-volume ICMP (ping) traffic intended to saturate bandwidth or device processing.",
+    "precautions": [
+      "Rate-limit or drop unnecessary ICMP traffic at perimeter firewalls.",
+      "Confirm whether affected target IPs need external ICMP reachability.",
+      "Coordinate upstream filtering if link capacity is saturated."
+    ]
+  },
+  "DDoS_TCP": {
+    "severity": "High",
+    "meaning": "High-volume TCP packets (such as SYN or ACK floods) aimed at exhausting connection tables.",
+    "precautions": [
+      "Enable SYN cookies and tighten TCP backlog/timeout settings.",
+      "Apply rate limits per source IP on firewalls or load balancers.",
+      "Close unnecessary open TCP ports on exposed services."
+    ]
+  },
+  "DDoS_UDP": {
+    "severity": "High",
+    "meaning": "High-volume UDP datagrams aimed at overwhelming bandwidth or UDP services.",
+    "precautions": [
+      "Restrict inbound UDP traffic to required ports and trusted subnets.",
+      "Rate-limit UDP traffic at edge routers or firewalls.",
+      "Disable unused UDP services to prevent amplification."
+    ]
+  },
+  "Fingerprinting": {
+    "severity": "Low",
+    "meaning": "Active probing aimed at identifying operating systems, device models, or service versions.",
+    "precautions": [
+      "Hide or minimize version banners on network services.",
+      "Segment IoT devices behind strict firewall rules.",
+      "Monitor the same source IPs for follow-up scanning or exploitation."
+    ]
+  },
+  "MITM": {
+    "severity": "Critical",
+    "meaning": "Possible interception or spoofing of traffic between two hosts (such as ARP spoofing).",
+    "precautions": [
+      "Enable Dynamic ARP Inspection (DAI) or static ARP entries for critical devices.",
+      "Enforce encrypted protocols (TLS/HTTPS/MQTTS) with certificate validation.",
+      "Inspect switch CAM/ARP tables for duplicate MAC-to-IP mappings.",
+      "Segment sensitive OT/IIoT devices onto isolated VLANs."
+    ]
+  },
+  "Password": {
+    "severity": "High",
+    "meaning": "Repeated authentication attempts consistent with password guessing or brute force.",
+    "precautions": [
+      "Enforce account lockouts or exponential backoff after failed logins.",
+      "Replace default or weak passwords with strong, unique credentials.",
+      "Enable multi-factor authentication where supported.",
+      "Restrict management and broker ports to trusted IP ranges."
+    ]
+  },
+  "Port_Scanning": {
+    "severity": "Medium",
+    "meaning": "Systematic connection attempts across multiple ports to discover exposed services.",
+    "precautions": [
+      "Close all unnecessary ports and disable unused services.",
+      "Apply firewall rules following least-privilege access.",
+      "Review logs to see whether any probe succeeded on a sensitive service."
+    ]
+  },
+  "Ransomware": {
+    "severity": "Critical",
+    "meaning": "Traffic pattern associated with ransomware delivery, lateral movement, or encryption activity.",
+    "precautions": [
+      "Immediately isolate affected hosts from the network to limit spread.",
+      "Do not wipe systems before preserving relevant logs and forensic evidence.",
+      "Verify offline backups are intact and uncompromised.",
+      "Patch vulnerable file-sharing services and revoke exposed credentials."
+    ]
+  },
+  "SQL_injection": {
+    "severity": "High",
+    "meaning": "Malicious SQL syntax inside requests attempting to read or alter backend databases.",
+    "precautions": [
+      "Use parameterized queries or prepared statements instead of string concatenation.",
+      "Block or review flagged requests at the web application firewall (WAF).",
+      "Restrict database accounts to minimum required permissions.",
+      "Audit database logs for unauthorized queries or data exports."
+    ]
+  },
+  "Uploading": {
+    "severity": "High",
+    "meaning": "Suspicious file upload activity that may attempt to place malicious scripts or binaries on a server.",
+    "precautions": [
+      "Validate uploaded file types, extensions, sizes, and content server-side.",
+      "Store uploads outside executable web directories.",
+      "Inspect recently uploaded files on target hosts for unexpected scripts or binaries.",
+      "Require authentication and strict access control on upload endpoints."
+    ]
+  },
+  "Vulnerability_scanner": {
+    "severity": "Medium",
+    "meaning": "Automated probing looking for known software vulnerabilities or misconfigurations.",
+    "precautions": [
+      "Confirm whether the scan is authorized security testing.",
+      "Patch outdated firmware, operating systems, and exposed services.",
+      "Restrict access to administrative and debug interfaces."
+    ]
+  },
+  "XSS": {
+    "severity": "Medium",
+    "meaning": "Requests containing script payloads aimed at executing code in users' browsers.",
+    "precautions": [
+      "Escape and sanitize all untrusted input before rendering HTML.",
+      "Enable a strict Content Security Policy (CSP) header.",
+      "Use HttpOnly and Secure flags on session cookies.",
+      "Review web application logs for affected endpoints and parameters."
+    ]
+  }
+}
