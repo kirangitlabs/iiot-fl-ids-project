@@ -745,10 +745,13 @@ def predict_csv_chunked(
             return empty_results, rep, empty_X
         return empty_results, rep
 
-    # If blocked due to low column match, stop immediately without scoring.
+    # If blocked due to low column match, count remaining rows without scoring.
     if blocked:
         total_input_rows = int(len(first_chunk))
-        # Count total rows so num_input_rows is accurate if needed, or close cleanly.
+        chunk_index = 1
+        for extra_chunk in reader:
+            total_input_rows += int(len(extra_chunk))
+            chunk_index += 1
         close = getattr(reader, "close", None)
         if callable(close):
             close()

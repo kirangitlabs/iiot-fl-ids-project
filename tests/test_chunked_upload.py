@@ -273,12 +273,17 @@ def test_chunked_completely_empty_column_excluded(mini_artifacts, tmp_path):
 def test_chunked_blocked_low_match_and_no_valid_rows(mini_artifacts, tmp_path):
     model = _DeterministicModel(mini_artifacts["num_classes"])
 
-    # Blocked (<50% match)
+    # Blocked (<50% match) across multiple chunks must report total row count.
     low_csv = tmp_path / "low.csv"
-    pd.DataFrame({"unrelated_a": [1, 2], "unrelated_b": [3, 4]}).to_csv(low_csv, index=False)
-    res, rep = predict_csv_chunked(str(low_csv), model, mini_artifacts, chunk_size=1)
+    low_df = pd.DataFrame({"unrelated_a": [1, 2, 3, 4, 5], "unrelated_b": [6, 7, 8, 9, 10]})
+    low_df.to_csv(low_csv, index=False)
+    res, rep = predict_csv_chunked(str(low_csv), model, mini_artifacts, chunk_size=2)
+    _, full_rep = predict_dataframe(low_df, model, mini_artifacts, use_adapter=True)
     assert rep["blocked"] is True
     assert rep["status"] == "blocked_low_match"
+    assert rep["num_input_rows"] == 5
+    assert rep["num_input_rows"] == full_rep["num_input_rows"]
+    assert rep["num_chunks"] == 3
     assert len(res) == 0
     assert model.predict_calls == 0
 
