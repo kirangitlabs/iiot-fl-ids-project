@@ -748,8 +748,13 @@ def render_live_prediction_tab(config: dict) -> None:
             )
 
         st.subheader("Predictions")
+        if len(results) > DISPLAY_MAX_ROWS:
+            st.caption(
+                f"Showing the first {DISPLAY_MAX_ROWS:,} of {len(results):,} rows in the table. "
+                "Class distribution, incident report, and downloads include all rows."
+            )
         st.dataframe(
-            results.style.format({"confidence": "{:.4f}"}),
+            results.head(DISPLAY_MAX_ROWS).style.format({"confidence": "{:.4f}"}),
             use_container_width=True,
         )
 

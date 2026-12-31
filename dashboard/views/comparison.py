@@ -95,7 +95,7 @@ def render_comparison_tab(config: dict) -> None:
             selected_model = st.selectbox(
                 "Select model",
                 options=model_names,
-                index=model_names.index("Centralized CNN-GRU"),
+                index=model_names.index("Federated CNN-GRU (FedAvg 4c×20r)"),
                 key="comparison_cm_model",
             )
         with cm_col2:
