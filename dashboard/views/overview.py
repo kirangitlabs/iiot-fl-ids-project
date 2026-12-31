@@ -4,7 +4,13 @@ import os
 
 import streamlit as st
 
-from dashboard.shared import _load_artifacts, _load_split_sizes
+from dashboard.charts import build_class_distribution_figure
+from dashboard.shared import (
+    _load_artifacts,
+    _load_class_distribution,
+    _load_split_sizes,
+    _processed_frame_signature,
+)
 
 _PROJECT_DESCRIPTION = (
     "This system detects attacks in Industrial IoT traffic using a CNN-GRU model. "
@@ -22,8 +28,8 @@ def render_overview_tab(config: dict) -> None:
     Purpose:
         Display the project title and description, the dataset statistics
         (name, classes, features, train/test sample counts) read from the
-        persisted preprocessing artifacts, and the two saved figures: the class
-        distribution plot and the federated architecture diagram.
+        persisted preprocessing artifacts, the interactive class distribution
+        chart, and the model architecture diagram.
 
     Args:
         config: The project configuration.
@@ -37,6 +43,10 @@ def render_overview_tab(config: dict) -> None:
         artifacts_dir = config["paths"]["artifacts_dir"]
         results_dir = config["paths"]["results_dir"]
         models_dir = config["paths"]["models_dir"]
+        processed_path = os.path.join(
+            config["paths"]["processed_data_dir"],
+            config["paths"]["processed_data_file"],
+        )
 
         st.write(_PROJECT_DESCRIPTION)
         st.info(
@@ -69,18 +79,20 @@ def render_overview_tab(config: dict) -> None:
 
         st.divider()
         st.subheader("Class distribution")
-        distribution_path = os.path.join(results_dir, "class_distribution.png")
-        if os.path.exists(distribution_path):
-            st.image(
-                distribution_path,
-                caption="Sample count per attack category",
+        try:
+            class_counts = _load_class_distribution(
+                processed_path,
+                _processed_frame_signature(processed_path),
             )
-        else:
-            # A missing figure degrades this section only — the statistics
-            # above stay visible rather than the whole tab going dark.
+            st.plotly_chart(
+                build_class_distribution_figure(class_counts),
+                use_container_width=True,
+            )
+        except Exception as exc:
+            # Degrade only this section — the statistics above stay visible.
             st.warning(
-                "class_distribution.png not found. "
-                "Run experiments/run_preprocessing.py to generate it."
+                f"Class distribution chart could not be loaded from "
+                f"'{processed_path}': {exc}"
             )
 
         st.divider()

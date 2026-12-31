@@ -569,3 +569,127 @@ def build_training_curves_figure(
         f"Training Curves — {metric_labels[metric]} (4 Neural Models)",
         height=440,
     )
+
+
+def build_class_distribution_figure(counts: pd.Series) -> go.Figure:
+    """Build horizontal log-scale bar chart of sample counts per traffic class.
+
+    Args:
+        counts: Series indexed by class label with integer sample counts.
+    """
+    sorted_counts = counts.sort_values(ascending=True)
+    labels = [str(lbl) for lbl in sorted_counts.index]
+    values = [int(v) for v in sorted_counts.values]
+    total = sum(values) if values else 0
+    shares = [(v / total * 100.0) if total else 0.0 for v in values]
+    colors = ["#1a7f37" if lbl == "Normal" else "#1f4e79" for lbl in labels]
+    text_labels = [f"{v:,} ({s:.2f}%)" for v, s in zip(values, shares)]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=values,
+                y=labels,
+                orientation="h",
+                marker_color=colors,
+                text=text_labels,
+                textposition="outside",
+                customdata=shares,
+                hovertemplate=(
+                    "<b>%{y}</b><br>"
+                    "Samples: %{x:,}<br>"
+                    "Share: %{customdata:.2f}%<extra></extra>"
+                ),
+            )
+        ]
+    )
+    max_val = max(values) if values else 1
+    fig.update_xaxes(
+        title_text="Number of Samples (log scale)",
+        type="log",
+        range=[0, np.log10(max_val * 12.0)],
+    )
+    fig.update_yaxes(title_text="Traffic Class")
+    return _apply_clean_layout(
+        fig,
+        f"Sample Count per Attack Category (N={total:,})",
+        height=500,
+    )
+
+
+def load_global_shap_summary(shap_plots_dir: str) -> pd.DataFrame:
+    """Load precomputed global mean |SHAP| values from ``shap_summary_values.csv``.
+
+    Raises:
+        FileNotFoundError: If ``shap_summary_values.csv`` is missing.
+        ValueError: If required columns are absent or the file is empty.
+    """
+    csv_path = os.path.join(shap_plots_dir, "shap_summary_values.csv")
+    if not os.path.exists(csv_path):
+        raise FileNotFoundError(csv_path)
+
+    df = pd.read_csv(csv_path)
+    required = {"feature", "class", "mean_abs_shap"}
+    missing = required.difference(df.columns)
+    if missing:
+        raise ValueError(
+            f"Missing required column(s) {sorted(missing)} in {csv_path}"
+        )
+    if df.empty:
+        raise ValueError(f"Global SHAP summary CSV is empty: {csv_path}")
+    return df
+
+
+def build_global_shap_summary_figure(
+    df: pd.DataFrame,
+    top_n: int = 20,
+) -> go.Figure:
+    """Build interactive heatmap of top-N features' mean |SHAP| per class.
+
+    Follows the same flat visual style as :func:`build_per_class_f1_heatmap`.
+    """
+    overall = (
+        df.groupby("feature", sort=False)["mean_abs_shap"]
+        .mean()
+        .sort_values(ascending=False)
+    )
+    top_features = overall.head(max(1, int(top_n))).index.tolist()
+    class_order = list(dict.fromkeys(df["class"].tolist()))
+
+    pivot = (
+        df[df["feature"].isin(top_features)]
+        .pivot(index="feature", columns="class", values="mean_abs_shap")
+        .reindex(index=top_features, columns=class_order)
+        .fillna(0.0)
+    )
+
+    z = pivot.to_numpy(dtype=float)
+    zmax = float(z.max()) if z.size else 1.0
+    if zmax <= 0.0:
+        zmax = 1.0
+
+    fig = go.Figure(
+        data=[
+            go.Heatmap(
+                z=z,
+                x=class_order,
+                y=top_features,
+                zmin=0.0,
+                zmax=zmax,
+                colorscale="Blues",
+                colorbar=dict(title="Mean |SHAP|"),
+                hovertemplate=(
+                    "Feature: <b>%{y}</b><br>"
+                    "Class: <b>%{x}</b><br>"
+                    "Mean |SHAP|: %{z:.6f}<extra></extra>"
+                ),
+            )
+        ]
+    )
+    fig.update_yaxes(autorange="reversed", title_text="Feature")
+    fig.update_xaxes(title_text="Traffic Class", tickangle=-35)
+    return _apply_clean_layout(
+        fig,
+        f"Global SHAP Feature Importance (Top {len(top_features)} Features × {len(class_order)} Classes)",
+        height=600,
+    )

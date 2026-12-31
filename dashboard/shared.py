@@ -282,6 +282,36 @@ def _load_processed_frame(processed_path: str, signature: int) -> pd.DataFrame:
 
 
 @st.cache_data
+def _load_class_distribution(
+    processed_path: str,
+    signature: int,
+    label_column: str = "label",
+) -> pd.Series:
+    """Load per-class sample counts by reading only the label column.
+
+    Keyed on ``(processed_path, signature, label_column)`` so rewriting the
+    dataset invalidates the cache without triggering a full ~1.9M-row,
+    66-feature load on the Project Overview tab.
+    """
+    if not os.path.exists(processed_path):
+        raise FileNotFoundError(
+            f"Processed dataset not found at: '{processed_path}'."
+        )
+
+    if processed_path.lower().endswith(".parquet"):
+        df_label = pd.read_parquet(processed_path, columns=[label_column])
+    else:
+        df_label = pd.read_csv(processed_path, usecols=[label_column])
+
+    if label_column not in df_label.columns:
+        raise KeyError(
+            f"Label column '{label_column}' not found in '{processed_path}'."
+        )
+
+    return df_label[label_column].astype(str).value_counts().sort_values(ascending=True)
+
+
+@st.cache_data
 def _load_dataset_preview(
     processed_path: str,
     signature: int,

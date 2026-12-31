@@ -6,6 +6,10 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from dashboard.charts import (
+    build_global_shap_summary_figure,
+    load_global_shap_summary,
+)
 from dashboard.shared import (
     DEFAULT_V2_MODEL_LABEL,
     DEFAULT_V2_MODEL_PATH,
@@ -115,26 +119,28 @@ def render_explainability_tab(config: dict) -> None:
         )
 
         st.divider()
-        summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
+        summary_csv_path = os.path.join(shap_plots_dir, "shap_summary_values.csv")
         st.subheader(
-            "Global SHAP plots (generated from the Centralized CNN-GRU model)"
+            "Global SHAP summary (generated from the Centralized CNN-GRU model)"
         )
         st.caption(
-            "These pre-generated global SHAP plots were computed from the "
+            "These precomputed global SHAP values were computed offline from the "
             "Centralized CNN-GRU model, whereas the single-sample explanation "
             f"above uses {DEFAULT_V2_MODEL_LABEL}."
         )
-        if os.path.exists(summary_path):
-            st.image(
-                summary_path,
-                caption="Global SHAP summary plot (generated from the Centralized CNN-GRU model)",
-                use_column_width=True,
+        try:
+            global_shap_df = load_global_shap_summary(shap_plots_dir)
+            st.plotly_chart(
+                build_global_shap_summary_figure(global_shap_df),
+                use_container_width=True,
             )
-        else:
+        except FileNotFoundError:
             st.warning(
-                f"Global SHAP summary plot not found at '{summary_path}'. "
-                "Run experiments/run_explainability.py to generate it."
+                f"Global SHAP summary CSV not found at '{summary_csv_path}'. "
+                "Run experiments/compute_global_shap_values_v2.py to generate it."
             )
+        except ValueError as exc:
+            st.warning(f"Global SHAP summary CSV could not be loaded: {exc}")
 
     except CheckpointLoadError as exc:
         st.error(f"Model checkpoint could not be loaded: {exc}")
