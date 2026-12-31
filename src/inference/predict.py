@@ -340,6 +340,224 @@ def validate_uploaded_dataframe(df: pd.DataFrame, artifacts: dict) -> tuple:
     return valid_frame, report
 
 
+#: Common column-name aliases from external packet-level IoT/IIoT datasets
+#: (e.g., MQTTset, MQTT-IoT-IDS2020) mapped to canonical Edge-IIoTset names.
+DEFAULT_COLUMN_ALIASES = {
+    "arp_opcode": "arp.opcode",
+    "arp_hw_size": "arp.hw.size",
+    "icmp_checksum": "icmp.checksum",
+    "icmp_seq_le": "icmp.seq_le",
+    "icmp_transmit_timestamp": "icmp.transmit_timestamp",
+    "icmp_unused": "icmp.unused",
+    "http_content_length": "http.content_length",
+    "http_request_method": "http.request.method",
+    "http_response": "http.response",
+    "http_tls_port": "http.tls_port",
+    "tcp_ack": "tcp.ack",
+    "tcp_ack_raw": "tcp.ack_raw",
+    "tcp_checksum": "tcp.checksum",
+    "tcp_connection_fin": "tcp.connection.fin",
+    "tcp_connection_rst": "tcp.connection.rst",
+    "tcp_connection_syn": "tcp.connection.syn",
+    "tcp_connection_synack": "tcp.connection.synack",
+    "tcp_dstport": "tcp.dstport",
+    "tcp_dport": "tcp.dstport",
+    "dst_port": "tcp.dstport",
+    "dport": "tcp.dstport",
+    "tcp_flags": "tcp.flags",
+    "tcp_flags_ack": "tcp.flags.ack",
+    "tcp_len": "tcp.len",
+    "tcp_seq": "tcp.seq",
+    "udp_port": "udp.port",
+    "udp_dstport": "udp.port",
+    "udp_stream": "udp.stream",
+    "udp_time_delta": "udp.time_delta",
+    "dns_qry_name": "dns.qry.name",
+    "dns_qry_qu": "dns.qry.qu",
+    "dns_qry_type": "dns.qry.type",
+    "dns_retransmission": "dns.retransmission",
+    "dns_retransmit_request": "dns.retransmit_request",
+    "dns_retransmit_request_in": "dns.retransmit_request_in",
+    "mqtt_conack_flags": "mqtt.conack.flags",
+    "mqtt_conflag_cleansess": "mqtt.conflag.cleansess",
+    "mqtt_conflags": "mqtt.conflags",
+    "mqtt_hdrflags": "mqtt.hdrflags",
+    "mqtt_len": "mqtt.len",
+    "mqtt_messagelength": "mqtt.len",
+    "mqtt_msg_decoded_as": "mqtt.msg_decoded_as",
+    "mqtt_msgtype": "mqtt.msgtype",
+    "mqtt_messagetype": "mqtt.msgtype",
+    "mqtt_proto_len": "mqtt.proto_len",
+    "mqtt_protolen": "mqtt.proto_len",
+    "mqtt_protoname": "mqtt.protoname",
+    "mqtt_topic": "mqtt.topic",
+    "mqtt_topic_len": "mqtt.topic_len",
+    "mqtt_topiclength": "mqtt.topic_len",
+    "mqtt_ver": "mqtt.ver",
+    "mbtcp_len": "mbtcp.len",
+    "mbtcp_trans_id": "mbtcp.trans_id",
+    "mbtcp_unit_id": "mbtcp.unit_id",
+}
+
+
+def adapt_dataframe_for_inference(
+    df: pd.DataFrame,
+    artifacts: dict,
+    aliases: dict = None,
+    low_match_threshold: float = 0.5,
+) -> tuple:
+    """Adapt an arbitrary uploaded DataFrame onto the model's expected schema.
+
+    Purpose:
+        Allow external or partial CSV files to run through the frozen model
+        without crashing on missing, renamed, or extra columns, while returning
+        a transparent 3-category schema report (matched / missing_filled /
+        extra_ignored).
+
+    Behavior:
+        1. Exact matches (and whitespace-trimmed exact matches) take priority.
+        2. Remaining required columns are matched case-insensitively or via
+           ``DEFAULT_COLUMN_ALIASES`` (merged with optional caller ``aliases``).
+        3. Missing numeric columns are filled with ``0.0`` and missing
+           categorical columns with ``"0"`` (never medians).
+        4. Unparseable numeric values, ``NaN``, ``+inf``, and ``-inf`` are
+           sanitized to ``0.0`` so preprocessing and scaling never raise.
+        5. Extra/new columns not mapped to any required column are ignored and
+           listed in ``schema_report["extra_ignored"]``.
+
+    Args:
+        df: The DataFrame parsed from an uploaded CSV.
+        artifacts: The bundle from :func:`load_inference_artifacts`.
+        aliases: Optional dict mapping lowercase source column names to
+            canonical required column names, overriding defaults.
+        low_match_threshold: Threshold below which
+            ``schema_report["low_match_warning"]`` is set to ``True``.
+
+    Returns:
+        tuple: ``(adapted_frame, report)`` where ``adapted_frame`` has all
+            required columns in canonical order and ``report`` includes both
+            standard validation keys and ``schema_report``.
+
+    Raises:
+        InvalidInputError: If ``df`` is ``None`` or has zero rows.
+    """
+    if df is None or len(df) == 0:
+        raise InvalidInputError("The uploaded CSV contains no data rows.")
+
+    required_columns = get_expected_input_columns(artifacts)
+    required_set = set(required_columns)
+    numeric_columns = list(artifacts["numeric_columns"])
+    numeric_set = set(numeric_columns)
+
+    alias_map = dict(DEFAULT_COLUMN_ALIASES)
+    if aliases:
+        for src, dst in aliases.items():
+            alias_map[str(src).strip().lower()] = str(dst)
+
+    # Index uploaded columns while preserving original names.
+    source_cols = list(df.columns)
+    used_source_cols = set()
+    canonical_to_source = {}
+    mapped_aliases = {}
+
+    # Pass 1: exact matches.
+    for col in source_cols:
+        if col in required_set and col not in canonical_to_source:
+            canonical_to_source[col] = col
+            used_source_cols.add(col)
+
+    # Pass 2: trimmed exact matches.
+    for col in source_cols:
+        if col in used_source_cols:
+            continue
+        trimmed = str(col).strip()
+        if trimmed in required_set and trimmed not in canonical_to_source:
+            canonical_to_source[trimmed] = col
+            used_source_cols.add(col)
+            mapped_aliases[col] = trimmed
+
+    # Pass 3: case-insensitive canonical matches.
+    lower_required = {c.lower(): c for c in required_columns}
+    for col in source_cols:
+        if col in used_source_cols:
+            continue
+        norm = str(col).strip().lower()
+        target = lower_required.get(norm)
+        if target and target not in canonical_to_source:
+            canonical_to_source[target] = col
+            used_source_cols.add(col)
+            mapped_aliases[col] = target
+
+    # Pass 4: alias map matches.
+    for col in source_cols:
+        if col in used_source_cols:
+            continue
+        norm = str(col).strip().lower()
+        target = alias_map.get(norm)
+        if target in required_set and target not in canonical_to_source:
+            canonical_to_source[target] = col
+            used_source_cols.add(col)
+            mapped_aliases[col] = target
+
+    matched = [c for c in required_columns if c in canonical_to_source]
+    missing_filled = [c for c in required_columns if c not in canonical_to_source]
+    extra_ignored = [c for c in source_cols if c not in used_source_cols]
+
+    adapted_data = {}
+    num_sanitized_cells = 0
+
+    for col in required_columns:
+        if col in canonical_to_source:
+            series = df[canonical_to_source[col]]
+            if col in numeric_set:
+                coerced = pd.to_numeric(series, errors="coerce")
+                arr = coerced.to_numpy(dtype=float)
+                bad_mask = ~np.isfinite(arr)
+                num_sanitized_cells += int(bad_mask.sum())
+                if bad_mask.any():
+                    arr = np.where(bad_mask, 0.0, arr)
+                adapted_data[col] = arr
+            else:
+                adapted_data[col] = series.fillna("0").astype(str).to_numpy()
+        else:
+            if col in numeric_set:
+                adapted_data[col] = np.zeros(len(df), dtype=float)
+            else:
+                adapted_data[col] = np.full(len(df), "0", dtype=object)
+
+    adapted_frame = pd.DataFrame(adapted_data, columns=required_columns)
+    row_numbers = np.arange(1, len(adapted_frame) + 1)
+
+    num_expected = len(required_columns)
+    num_matched = len(matched)
+    match_ratio = (num_matched / num_expected) if num_expected > 0 else 0.0
+
+    schema_report = {
+        "matched": matched,
+        "mapped_aliases": mapped_aliases,
+        "missing_filled": missing_filled,
+        "extra_ignored": extra_ignored,
+        "num_expected": num_expected,
+        "num_matched": num_matched,
+        "num_missing": len(missing_filled),
+        "num_extra": len(extra_ignored),
+        "match_ratio": float(match_ratio),
+        "low_match_warning": bool(match_ratio < low_match_threshold),
+        "num_sanitized_cells": int(num_sanitized_cells),
+    }
+
+    report = {
+        "row_numbers": row_numbers,
+        "num_input_rows": int(len(df)),
+        "num_valid_rows": int(len(adapted_frame)),
+        "invalid_row_numbers": [],
+        "ignored_columns": extra_ignored,
+        "schema_report": schema_report,
+    }
+
+    return adapted_frame, report
+
+
 def prepare_uploaded_features(df: pd.DataFrame, artifacts: dict) -> np.ndarray:
     """Turn a validated upload into the model's input tensor.
 
@@ -404,12 +622,16 @@ def predict_dataframe(
     model,
     artifacts: dict,
     return_features: bool = False,
+    use_adapter: bool = False,
+    aliases: dict = None,
+    low_match_threshold: float = 0.5,
 ) -> tuple:
     """Predict an attack class for every valid row of an uploaded CSV.
 
     Purpose:
-        The single entry point the dashboard calls. Validates, preprocesses,
-        predicts, and formats the per-row result table.
+        The single entry point the dashboard calls. Validates (or adapts when
+        ``use_adapter=True``), preprocesses, predicts, and formats the per-row
+        result table.
 
     Args:
         df: The DataFrame parsed from the uploaded CSV.
@@ -423,6 +645,14 @@ def predict_dataframe(
             tensor is what makes that class of bug impossible rather than
             merely unlikely. Defaults to ``False`` so existing callers keep
             their two-value unpacking.
+        use_adapter: When ``True``, route the DataFrame through
+            :func:`adapt_dataframe_for_inference` instead of strict
+            :func:`validate_uploaded_dataframe`, so missing, aliased, or extra
+            columns and dirty numeric cells do not abort inference. Defaults to
+            ``False`` to preserve strict validation for existing callers.
+        aliases: Optional column-alias overrides passed to
+            :func:`adapt_dataframe_for_inference`.
+        low_match_threshold: Passed to :func:`adapt_dataframe_for_inference`.
 
     Returns:
         tuple: ``(results, report)``, or ``(results, report, X)`` when
@@ -437,7 +667,15 @@ def predict_dataframe(
     Raises:
         InvalidInputError: If the upload cannot be mapped onto the model input.
     """
-    valid_frame, report = validate_uploaded_dataframe(df, artifacts)
+    if use_adapter:
+        valid_frame, report = adapt_dataframe_for_inference(
+            df,
+            artifacts,
+            aliases=aliases,
+            low_match_threshold=low_match_threshold,
+        )
+    else:
+        valid_frame, report = validate_uploaded_dataframe(df, artifacts)
     X = prepare_uploaded_features(valid_frame, artifacts)
 
     probabilities = model.predict(X, verbose=0)
