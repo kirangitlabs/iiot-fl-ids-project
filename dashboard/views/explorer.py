@@ -18,6 +18,7 @@ from dashboard.shared import (
     _scaler_is_available,
     _score_single_sample,
 )
+from dashboard.styles import render_model_bar
 
 
 def render_explorer_tab(config: dict) -> None:
@@ -83,6 +84,7 @@ def render_explorer_tab(config: dict) -> None:
                 "unaffected."
             )
 
+        st.divider()
         st.subheader("Sample selector")
         num_test_samples = int(len(np.asarray(test_indices)))
         st.caption(
@@ -119,8 +121,9 @@ def render_explorer_tab(config: dict) -> None:
         # Reverse lookup with keys cast to int (SDS §18, Tab 2).
         reverse_mapping = _reverse_class_mapping(class_mapping)
 
+        st.divider()
         st.subheader("Prediction")
-        st.caption(f"**Model:** {DEFAULT_V2_MODEL_LABEL}")
+        render_model_bar(DEFAULT_V2_MODEL_LABEL)
         prediction_row = st.columns(3)
         prediction_row[0].metric("Predicted class", predicted_class_name)
         prediction_row[1].metric("True class", true_class_name)

@@ -51,6 +51,7 @@ def render_comparison_tab(config: dict) -> None:
         )
 
         # 2. Overview bar charts
+        st.divider()
         st.subheader("Overview Metrics")
         col1, col2 = st.columns(2)
         with col1:
@@ -65,6 +66,7 @@ def render_comparison_tab(config: dict) -> None:
             )
 
         # 3. Per-class F1 comparison (15 classes x 6 models)
+        st.divider()
         st.subheader("Per-Class F1 Comparison (15 Classes × 6 Models)")
         per_class_df = load_all_per_class_metrics(results_dir)
         f1_view = st.radio(
@@ -85,6 +87,7 @@ def render_comparison_tab(config: dict) -> None:
             )
 
         # 4. Interactive 15x15 confusion matrix explorer
+        st.divider()
         st.subheader("Confusion Matrix Explorer (15 × 15)")
         model_names = [spec.display_name for spec in MODEL_SPECS]
         cm_col1, cm_col2 = st.columns([2, 1])
@@ -108,6 +111,7 @@ def render_comparison_tab(config: dict) -> None:
         )
 
         # 5. Saved training curves (4 iterative neural models only)
+        st.divider()
         st.subheader("Training Curves")
         histories = load_training_histories(results_dir)
         curve_metric_map = {
