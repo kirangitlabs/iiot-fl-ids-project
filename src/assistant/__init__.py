@@ -2,7 +2,9 @@
 
 from src.assistant.analyst import (
     DEFAULT_GEMINI_MODEL,
+    DEFAULT_THINKING_LEVEL,
     DEFAULT_TIMEOUT_SECONDS,
+    VALID_THINKING_LEVELS,
     AnalystResponse,
     GeminiConfig,
     ask_gemini_analyst,
@@ -11,11 +13,14 @@ from src.assistant.analyst import (
     load_attack_guidance,
     load_gemini_config,
     scrub_sensitive_text,
+    supports_thinking_level,
 )
 
 __all__ = [
     "DEFAULT_GEMINI_MODEL",
+    "DEFAULT_THINKING_LEVEL",
     "DEFAULT_TIMEOUT_SECONDS",
+    "VALID_THINKING_LEVELS",
     "AnalystResponse",
     "GeminiConfig",
     "ask_gemini_analyst",
@@ -24,4 +29,5 @@ __all__ = [
     "load_attack_guidance",
     "load_gemini_config",
     "scrub_sensitive_text",
+    "supports_thinking_level",
 ]

@@ -1,13 +1,15 @@
 """Pure-REST Gemini analyst client with strict incident-report sanitization.
 
 Uses only Python standard library networking (``urllib.request``) and
-``python-dotenv`` to load ``GEMINI_API_KEY`` and optional ``GEMINI_MODEL``
-from a local ``.env`` file. No Gemini SDK is required.
+``python-dotenv`` to load ``GEMINI_API_KEY`` and optional ``GEMINI_MODEL``,
+``GEMINI_TIMEOUT_SECONDS``, and ``GEMINI_THINKING_LEVEL`` from a local
+``.env`` file. No Gemini SDK is required.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import socket
@@ -25,8 +27,10 @@ except ImportError:  # pragma: no cover - defensive fallback if dotenv missing
         return False
 
 
-DEFAULT_GEMINI_MODEL = "gemini-2.0-flash"
-DEFAULT_TIMEOUT_SECONDS = 20.0
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_TIMEOUT_SECONDS = 60.0
+DEFAULT_THINKING_LEVEL = "low"
+VALID_THINKING_LEVELS = frozenset({"low", "medium", "high"})
 GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
 _SAFE_MODEL_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -81,6 +85,8 @@ class GeminiConfig:
 
     api_key: str
     model: str = DEFAULT_GEMINI_MODEL
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    thinking_level: str = DEFAULT_THINKING_LEVEL
 
 
 @dataclass(frozen=True)
@@ -99,11 +105,58 @@ def _default_repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def load_gemini_config(env_path: Path | None = None) -> GeminiConfig:
-    """Load ``GEMINI_API_KEY`` and optional ``GEMINI_MODEL`` from ``.env`` / env.
+def _parse_timeout_seconds(
+    raw_value: Any,
+    default: float = DEFAULT_TIMEOUT_SECONDS,
+) -> float:
+    """Parse a positive finite timeout in seconds, falling back to ``default``."""
+    if raw_value is None or isinstance(raw_value, bool):
+        return default
+    if isinstance(raw_value, str):
+        stripped = raw_value.strip()
+        if not stripped:
+            return default
+        raw_value = stripped
+    try:
+        parsed = float(raw_value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(parsed) or parsed <= 0:
+        return default
+    return parsed
 
-    Never prints or logs the API key. Existing process environment variables
-    take precedence over values in ``.env``.
+
+def _parse_thinking_level(
+    raw_value: Any,
+    default: str = DEFAULT_THINKING_LEVEL,
+) -> str:
+    """Parse a valid Gemini thinkingLevel value, falling back to ``default``."""
+    if raw_value is None:
+        return default
+    normalized = str(raw_value).strip().lower()
+    if normalized in VALID_THINKING_LEVELS:
+        return normalized
+    return default
+
+
+def supports_thinking_level(model: str) -> bool:
+    """Return True for Gemini models that accept ``thinkingConfig.thinkingLevel``.
+
+    Per official Gemini API docs, Gemini 3.x and Gemini 4 models use
+    ``thinkingConfig.thinkingLevel`` (``low``, ``medium``, ``high``), whereas
+    earlier generations (``gemini-2.0-*``, ``gemini-1.5-*``, ``gemini-2.5-*``)
+    either do not support thinking or use ``thinkingBudget``.
+    """
+    normalized = (model or "").strip().lower()
+    return normalized.startswith("gemini-3") or normalized.startswith("gemini-4")
+
+
+def load_gemini_config(env_path: Path | None = None) -> GeminiConfig:
+    """Load Gemini settings from ``.env`` / environment variables.
+
+    Reads ``GEMINI_API_KEY``, ``GEMINI_MODEL``, ``GEMINI_TIMEOUT_SECONDS``,
+    and ``GEMINI_THINKING_LEVEL``. Never prints or logs the API key. Existing
+    process environment variables take precedence over values in ``.env``.
     """
     target_env = env_path if env_path is not None else (_default_repo_root() / ".env")
     if target_env.is_file():
@@ -111,7 +164,20 @@ def load_gemini_config(env_path: Path | None = None) -> GeminiConfig:
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     model = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
-    return GeminiConfig(api_key=api_key, model=model)
+    timeout_seconds = _parse_timeout_seconds(
+        os.getenv("GEMINI_TIMEOUT_SECONDS"),
+        default=DEFAULT_TIMEOUT_SECONDS,
+    )
+    thinking_level = _parse_thinking_level(
+        os.getenv("GEMINI_THINKING_LEVEL"),
+        default=DEFAULT_THINKING_LEVEL,
+    )
+    return GeminiConfig(
+        api_key=api_key,
+        model=model,
+        timeout_seconds=timeout_seconds,
+        thinking_level=thinking_level,
+    )
 
 
 def load_attack_guidance(path: Path | None = None) -> dict[str, dict[str, Any]]:
@@ -258,6 +324,8 @@ def build_request_payload(
     question: str,
     context: dict[str, Any],
     history: list[dict[str, Any]] | None = None,
+    model: str | None = None,
+    thinking_level: str | None = None,
 ) -> dict[str, Any]:
     """Construct the Gemini ``generateContent`` REST payload from sanitized data."""
     safe_question = scrub_sensitive_text(question).strip()
@@ -273,13 +341,21 @@ def build_request_payload(
     contents = _sanitize_history(history)
     contents.append({"role": "user", "parts": [{"text": user_prompt}]})
 
+    generation_config: dict[str, Any] = {
+        "temperature": 0.2,
+        "maxOutputTokens": 1024,
+    }
+    if model and supports_thinking_level(model):
+        effective_level = _parse_thinking_level(
+            thinking_level,
+            default=DEFAULT_THINKING_LEVEL,
+        )
+        generation_config["thinkingConfig"] = {"thinkingLevel": effective_level}
+
     return {
         "systemInstruction": {"parts": [{"text": _SYSTEM_INSTRUCTION}]},
         "contents": contents,
-        "generationConfig": {
-            "temperature": 0.2,
-            "maxOutputTokens": 1024,
-        },
+        "generationConfig": generation_config,
     }
 
 
@@ -342,9 +418,10 @@ def ask_gemini_analyst(
     incident_report: dict[str, Any] | None,
     schema_report: dict[str, Any] | None = None,
     history: list[dict[str, Any]] | None = None,
-    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    timeout: float | None = None,
     api_key: str | None = None,
     model: str | None = None,
+    thinking_level: str | None = None,
 ) -> AnalystResponse:
     """Query the Gemini REST API with a strictly sanitized incident summary.
 
@@ -354,6 +431,15 @@ def ask_gemini_analyst(
     cfg = load_gemini_config()
     effective_key = (api_key if api_key is not None else cfg.api_key).strip()
     effective_model = (model if model is not None else cfg.model).strip() or DEFAULT_GEMINI_MODEL
+    effective_timeout = (
+        cfg.timeout_seconds
+        if timeout is None
+        else _parse_timeout_seconds(timeout, default=DEFAULT_TIMEOUT_SECONDS)
+    )
+    effective_thinking_level = _parse_thinking_level(
+        thinking_level if thinking_level is not None else cfg.thinking_level,
+        default=DEFAULT_THINKING_LEVEL,
+    )
 
     if not effective_key:
         return AnalystResponse(
@@ -374,7 +460,7 @@ def ask_gemini_analyst(
             text="",
             error=(
                 "GEMINI_MODEL contains unsupported characters. Use a valid model ID "
-                "such as gemini-2.0-flash."
+                "such as gemini-3.8-flash."
             ),
             missing_key=False,
             model=effective_model,
@@ -393,22 +479,30 @@ def ask_gemini_analyst(
         )
 
     sanitized_context = build_sanitized_context(incident_report, schema_report)
-    payload = build_request_payload(cleaned_question, sanitized_context, history=history)
+    payload = build_request_payload(
+        cleaned_question,
+        sanitized_context,
+        history=history,
+        model=effective_model,
+        thinking_level=effective_thinking_level,
+    )
     body = json.dumps(payload).encode("utf-8")
 
     encoded_model = urllib.parse.quote(effective_model, safe="")
-    encoded_key = urllib.parse.quote(effective_key, safe="")
-    url = f"{GEMINI_API_BASE_URL}/{encoded_model}:generateContent?key={encoded_key}"
+    url = f"{GEMINI_API_BASE_URL}/{encoded_model}:generateContent"
 
     request = urllib.request.Request(
         url,
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": effective_key,
+        },
         method="POST",
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:
+        with urllib.request.urlopen(request, timeout=effective_timeout) as resp:
             raw_body = resp.read().decode("utf-8", errors="replace")
     except urllib.error.HTTPError as exc:
         return AnalystResponse(
@@ -424,7 +518,7 @@ def ask_gemini_analyst(
             ok=False,
             text="",
             error=(
-                f"Gemini request timed out after {timeout:.0f} seconds. "
+                f"Gemini request timed out after {effective_timeout:.0f} seconds. "
                 "Check your network connection and try again."
             ),
             missing_key=False,

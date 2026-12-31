@@ -44,7 +44,8 @@ def render_analyst_chat(
         st.info(
             "Gemini Incident Analyst is disabled because GEMINI_API_KEY is not set. "
             "To enable it locally, copy `.env.example` to `.env`, set `GEMINI_API_KEY` "
-            "(and optionally `GEMINI_MODEL=gemini-2.0-flash`), then restart Streamlit. "
+            "(and optionally `GEMINI_MODEL=gemini-3.8-flash`, `GEMINI_TIMEOUT_SECONDS=60`, "
+            "`GEMINI_THINKING_LEVEL=low`), then restart Streamlit. "
             "Only sanitized aggregate counts and general guidance are ever sent; raw rows, "
             "IP addresses, and timestamps are excluded."
         )
@@ -118,8 +119,10 @@ def render_analyst_chat(
                 incident_report=incident_report,
                 schema_report=schema_report,
                 history=prior_history,
+                timeout=config.timeout_seconds,
                 api_key=config.api_key,
                 model=config.model,
+                thinking_level=config.thinking_level,
             )
 
         if response.ok:
