@@ -1,13 +1,28 @@
-"""Tab 3: Federated vs. Centralized model comparison artifacts."""
+"""Tab 3: Interactive Federated vs. Centralized model comparison (6 v2 models)."""
 
-import os
+from __future__ import annotations
 
-import pandas as pd
 import streamlit as st
+
+from dashboard.charts import (
+    MODEL_SPECS,
+    build_accuracy_macro_f1_figure,
+    build_confusion_matrix_figure,
+    build_false_alarm_rate_figure,
+    build_per_class_f1_grouped_bar,
+    build_per_class_f1_heatmap,
+    build_training_curves_figure,
+    format_comparison_table,
+    load_all_per_class_metrics,
+    load_comparison_table,
+    load_confusion_matrix,
+    load_training_histories,
+    models_without_training_curves,
+)
 
 
 def render_comparison_tab(config: dict) -> None:
-    """Render Tab 3: federated vs centralized comparison artifacts.
+    """Render Tab 3: interactive 6-model comparison from saved v2 artifacts.
 
     Args:
         config: The project configuration.
@@ -19,48 +34,111 @@ def render_comparison_tab(config: dict) -> None:
 
     try:
         results_dir = config["paths"]["results_dir"]
-        comp_dir = os.path.join(results_dir, "comparison")
-        comp_csv_path = os.path.join(comp_dir, "comparison_table_v2.csv")
 
-        if os.path.exists(comp_csv_path):
-            st.subheader("6-Model Comparison")
-            comp_df = pd.read_csv(comp_csv_path)
-            for col in ("model", "Model"):
-                if col in comp_df.columns:
-                    comp_df[col] = (
-                        comp_df[col].astype(str).str.replace(r"\s+v2\b", "", regex=True)
-                    )
-            for col in ("False Alarm Rate (FPR)", "FPR", "false_alarm_rate"):
-                if col in comp_df.columns:
-                    comp_df[col] = comp_df[col].apply(
-                        lambda x: f"{float(x) * 100:.4f}%" if pd.notna(x) else x
-                    )
-            st.dataframe(comp_df, use_container_width=True)
-            st.caption(
-                "Note: Random Forest (centralized tree ensemble, `balanced` weights) and "
-                "both CNN-GRU models (`sqrt_balanced_cap_10.0` weights) differ in method. "
-                "Live Prediction defaults to Centralized CNN-GRU, with Federated CNN-GRU "
-                "(FedAvg 4c×20r) selectable."
+        # 1. Formatted 6-model comparison table
+        st.subheader("6-Model Comparison Table")
+        comp_df = load_comparison_table(results_dir)
+        st.dataframe(
+            format_comparison_table(comp_df),
+            use_container_width=True,
+            hide_index=True,
+        )
+        st.caption(
+            "All metrics are read directly from saved v2 artifacts under "
+            "`outputs/results_v2/` (389,090 held-out test rows). "
+            "Random Forest is a centralized tree ensemble with `balanced` class weights; "
+            "the remaining five models use `sqrt_balanced_cap_10.0` class weights."
+        )
+
+        # 2. Overview bar charts
+        st.subheader("Overview Metrics")
+        col1, col2 = st.columns(2)
+        with col1:
+            st.plotly_chart(
+                build_accuracy_macro_f1_figure(comp_df),
+                use_container_width=True,
+            )
+        with col2:
+            st.plotly_chart(
+                build_false_alarm_rate_figure(comp_df),
+                use_container_width=True,
+            )
+
+        # 3. Per-class F1 comparison (15 classes x 6 models)
+        st.subheader("Per-Class F1 Comparison (15 Classes × 6 Models)")
+        per_class_df = load_all_per_class_metrics(results_dir)
+        f1_view = st.radio(
+            "View mode",
+            options=["Heatmap", "Grouped Bar"],
+            horizontal=True,
+            key="comparison_f1_view",
+        )
+        if f1_view == "Heatmap":
+            st.plotly_chart(
+                build_per_class_f1_heatmap(per_class_df),
+                use_container_width=True,
             )
         else:
-            st.warning(f"Missing comparison table: {comp_csv_path}")
+            st.plotly_chart(
+                build_per_class_f1_grouped_bar(per_class_df),
+                use_container_width=True,
+            )
 
-        for img_name, caption in (
-            ("accuracy_and_macro_f1_v2.png", "Test Accuracy & Macro F1 — 6 Models"),
-            ("false_alarm_rate_v2.png", "False Alarm Rate (Binary Normal vs Attack FPR) — 6 Models"),
-            ("per_class_recall_heatmap_v2.png", "Per-Class Test Recall Heatmap — 6 Models"),
-            ("federated_round_curve_v2.png", "Federated CNN-GRU Round-by-Round Validation Curve"),
-        ):
-            img_path = os.path.join(comp_dir, img_name)
-            if os.path.exists(img_path):
-                st.image(img_path, caption=caption, use_column_width=True)
-            else:
-                st.warning(f"Missing comparison chart: {img_path}")
+        # 4. Interactive 15x15 confusion matrix explorer
+        st.subheader("Confusion Matrix Explorer (15 × 15)")
+        model_names = [spec.display_name for spec in MODEL_SPECS]
+        cm_col1, cm_col2 = st.columns([2, 1])
+        with cm_col1:
+            selected_model = st.selectbox(
+                "Select model",
+                options=model_names,
+                index=model_names.index("Centralized CNN-GRU"),
+                key="comparison_cm_model",
+            )
+        with cm_col2:
+            normalize_cm = st.checkbox(
+                "Normalize rows (%)",
+                value=False,
+                key="comparison_cm_normalize",
+            )
+        cm_df, _ = load_confusion_matrix(results_dir, selected_model)
+        st.plotly_chart(
+            build_confusion_matrix_figure(cm_df, selected_model, normalize=normalize_cm),
+            use_container_width=True,
+        )
 
-    except FileNotFoundError:
+        # 5. Saved training curves (4 iterative neural models only)
+        st.subheader("Training Curves")
+        histories = load_training_histories(results_dir)
+        curve_metric_map = {
+            "Validation Macro F1": "val_macro_f1",
+            "Validation Accuracy": "val_accuracy",
+            "Training Loss": "loss",
+        }
+        selected_metric_label = st.radio(
+            "Metric",
+            options=list(curve_metric_map.keys()),
+            horizontal=True,
+            key="comparison_curve_metric",
+        )
+        st.plotly_chart(
+            build_training_curves_figure(
+                histories,
+                metric=curve_metric_map[selected_metric_label],
+            ),
+            use_container_width=True,
+        )
+        missing_models = ", ".join(models_without_training_curves())
+        st.caption(
+            f"Diamond markers indicate the selected best checkpoint (`is_best=True`) "
+            f"for validation metrics. Note: {missing_models} are non-iterative / "
+            "single-fit scikit-learn models and do not produce epoch-by-epoch "
+            "training curves."
+        )
+
+    except FileNotFoundError as exc:
         st.error(
-            "Comparison results not found under outputs/results_v2/comparison/. "
-            "Run experiments/plot_comparison_v2.py first."
+            f"Comparison artifacts not found under outputs/results_v2/: {exc}"
         )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Comparison tab could not render: {exc}")
