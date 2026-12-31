@@ -11,6 +11,7 @@ from dashboard.shared import (
     _load_split_sizes,
     _processed_frame_signature,
 )
+from dashboard.styles import render_empty_state, render_section_card
 
 _PROJECT_DESCRIPTION = (
     "This system detects attacks in Industrial IoT traffic using a CNN-GRU model. "
@@ -38,6 +39,9 @@ def render_overview_tab(config: dict) -> None:
         None
     """
     st.header("Project Overview")
+    st.caption(
+        "Summary of the SecureNet-IIoT system, processed Edge-IIoTset dataset statistics, and model architecture."
+    )
 
     try:
         artifacts_dir = config["paths"]["artifacts_dir"]
@@ -48,7 +52,11 @@ def render_overview_tab(config: dict) -> None:
             config["paths"]["processed_data_file"],
         )
 
-        st.write(_PROJECT_DESCRIPTION)
+        render_section_card(
+            title="About SecureNet-IIoT",
+            subtitle="Simulated federated learning intrusion detection for Industrial IoT",
+            body=_PROJECT_DESCRIPTION,
+        )
         st.info(
             "The model detects, code summarises, and the AI only explains. Nothing blocks traffic."
         )
@@ -59,52 +67,70 @@ def render_overview_tab(config: dict) -> None:
         )
 
         st.subheader("Project statistics")
+        with st.container(border=True):
+            st.caption(
+                "Dataset dimensions and split sizes read from the persisted preprocessing artifacts."
+            )
 
-        top_row = st.columns(3)
-        top_row[0].metric("Dataset", config["dataset"]["name"])
-        # num_classes is always len(class_mapping) — never hardcoded (§6/§22).
-        top_row[1].metric("Classes", len(class_mapping))
-        top_row[2].metric("Features", len(feature_columns))
+            top_row = st.columns(3)
+            top_row[0].metric("Dataset", config["dataset"]["name"])
+            # num_classes is always len(class_mapping) — never hardcoded (§6/§22).
+            top_row[1].metric("Classes", len(class_mapping))
+            top_row[2].metric("Features", len(feature_columns))
 
-        bottom_row = st.columns(3)
-        bottom_row[0].metric("Training samples", f"{num_training_samples:,}")
-        bottom_row[1].metric("Test samples", f"{num_test_samples:,}")
-        bottom_row[2].metric(
-            "Total samples",
-            f"{num_training_samples + num_test_samples:,}",
-        )
+            bottom_row = st.columns(3)
+            bottom_row[0].metric(
+                "Training samples", f"{num_training_samples:,}"
+            )
+            bottom_row[1].metric("Test samples", f"{num_test_samples:,}")
+            bottom_row[2].metric(
+                "Total samples",
+                f"{num_training_samples + num_test_samples:,}",
+            )
 
-        with st.expander("Class mapping"):
-            st.json(class_mapping)
+            with st.expander("Class mapping"):
+                st.caption(
+                    "Integer label index to traffic class name used during training and inference."
+                )
+                st.json(class_mapping)
 
-        st.divider()
         st.subheader("Class distribution")
-        try:
-            class_counts = _load_class_distribution(
-                processed_path,
-                _processed_frame_signature(processed_path),
+        with st.container(border=True):
+            st.caption(
+                "Record counts per traffic class across the processed Edge-IIoTset dataset."
             )
-            st.plotly_chart(
-                build_class_distribution_figure(class_counts),
-                use_container_width=True,
-            )
-        except Exception as exc:
-            # Degrade only this section — the statistics above stay visible.
-            st.warning(
-                f"Class distribution chart could not be loaded from "
-                f"'{processed_path}': {exc}"
-            )
+            try:
+                class_counts = _load_class_distribution(
+                    processed_path,
+                    _processed_frame_signature(processed_path),
+                )
+                st.plotly_chart(
+                    build_class_distribution_figure(class_counts),
+                    use_container_width=True,
+                )
+            except Exception as exc:
+                # Degrade only this section — the statistics above stay visible.
+                st.warning(
+                    f"Class distribution chart could not be loaded from "
+                    f"'{processed_path}': {exc}"
+                )
 
-        st.divider()
         st.subheader("Model architecture (66 input features)")
-        model_arch_path = os.path.join("docs", "model-architecture-66f.png")
-        if os.path.exists(model_arch_path):
-            st.image(
-                model_arch_path,
-                caption="CNN-GRU architecture (66 input features, 35,471 parameters)",
+        with st.container(border=True):
+            st.caption(
+                "Lightweight CNN-GRU classifier used for both centralized and simulated federated training."
             )
-        else:
-            st.warning(f"Architecture diagram not found: {model_arch_path}")
+            model_arch_path = os.path.join("docs", "model-architecture-66f.png")
+            if os.path.exists(model_arch_path):
+                st.image(
+                    model_arch_path,
+                    caption="CNN-GRU architecture (66 input features, 35,471 parameters)",
+                )
+            else:
+                render_empty_state(
+                    "Architecture diagram not found",
+                    f"Expected diagram file at '{model_arch_path}'.",
+                )
 
     except FileNotFoundError:
         st.error(

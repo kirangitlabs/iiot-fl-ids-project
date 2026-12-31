@@ -4,6 +4,7 @@ import os
 
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard.shared import (
@@ -18,7 +19,67 @@ from dashboard.shared import (
     _scaler_is_available,
     _score_single_sample,
 )
-from dashboard.styles import render_model_bar
+from dashboard.styles import (
+    ACCENT,
+    BORDER_MUTED,
+    SURFACE_WHITE,
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    render_model_bar,
+    render_section_card,
+    render_step_indicator,
+)
+
+
+def _build_probability_chart(
+    probability_frame: pd.DataFrame,
+    predicted_class_name: str,
+) -> go.Figure:
+    """Build a flat horizontal Plotly bar chart for class probabilities."""
+    ordered = probability_frame.sort_values("probability", ascending=True)
+    classes = ordered.index.tolist()
+    values = ordered["probability"].astype(float).tolist()
+    colors = [
+        ACCENT if cls_name == predicted_class_name else "#b6c2cf"
+        for cls_name in classes
+    ]
+
+    fig = go.Figure(
+        go.Bar(
+            x=values,
+            y=classes,
+            orientation="h",
+            marker=dict(color=colors, line=dict(width=0)),
+            text=[f"{val:.4f}" for val in values],
+            textposition="outside",
+            hovertemplate="%{y}: %{x:.4f}<extra></extra>",
+        )
+    )
+    max_val = max(values) if values else 1.0
+    fig.update_layout(
+        height=max(300, len(classes) * 28 + 60),
+        margin=dict(l=12, r=56, t=16, b=36),
+        plot_bgcolor=SURFACE_WHITE,
+        paper_bgcolor=SURFACE_WHITE,
+        font=dict(
+            family='-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+            color=TEXT_PRIMARY,
+            size=12,
+        ),
+        xaxis=dict(
+            title=dict(text="Probability", font=dict(color=TEXT_MUTED, size=12)),
+            range=[0, min(1.18, max(0.15, max_val * 1.18))],
+            gridcolor=BORDER_MUTED,
+            zerolinecolor=BORDER_MUTED,
+            tickfont=dict(color=TEXT_MUTED, size=11),
+        ),
+        yaxis=dict(
+            automargin=True,
+            tickfont=dict(color=TEXT_PRIMARY, size=11),
+        ),
+        showlegend=False,
+    )
+    return fig
 
 
 def render_explorer_tab(config: dict) -> None:
@@ -37,6 +98,10 @@ def render_explorer_tab(config: dict) -> None:
         None
     """
     st.header("Dataset & Model Explorer")
+    st.caption(
+        "Inspect the processed Edge-IIoTset dataset and run read-only "
+        "inference on a single held-out test row."
+    )
 
     try:
         models_dir = config["paths"]["models_dir"]
@@ -53,17 +118,25 @@ def render_explorer_tab(config: dict) -> None:
             processed_path, _processed_frame_signature(processed_path)
         )
 
-        st.subheader("Dataset preview")
-        st.dataframe(preview, use_container_width=True)
+        render_step_indicator(
+            1,
+            "Dataset overview",
+            "Dimensions, feature count, and preview of the processed dataset.",
+            status="done",
+        )
 
-        shape_row = st.columns(3)
+        shape_row = st.columns(4)
         shape_row[0].metric("Rows", f"{num_total_rows:,}")
         shape_row[1].metric("Columns", num_total_columns)
-        shape_row[2].metric("Classes", len(class_mapping))
+        shape_row[2].metric("Features", len(feature_columns))
+        shape_row[3].metric("Classes", len(class_mapping))
+
+        st.subheader("Dataset preview")
         st.caption(
-            f"Processed dataset shape: "
-            f"({num_total_rows:,}, {num_total_columns})"
+            f"Showing preview rows from processed dataset of shape "
+            f"({num_total_rows:,}, {num_total_columns})."
         )
+        st.dataframe(preview, use_container_width=True)
 
         with st.expander(f"Feature list ({len(feature_columns)} features)"):
             st.dataframe(
@@ -85,24 +158,38 @@ def render_explorer_tab(config: dict) -> None:
             )
 
         st.divider()
-        st.subheader("Sample selector")
         num_test_samples = int(len(np.asarray(test_indices)))
-        st.caption(
-            f"Rows are drawn from the held-out test split "
-            f"({num_test_samples:,} rows)."
+        render_step_indicator(
+            2,
+            "Sample selector",
+            f"Choose a held-out test row ({num_test_samples:,} available rows).",
+            status="active",
         )
 
-        # Shared across tabs via session_state so Tab 4 explains the sample
-        # selected here (SDS §18, Tab 4).
-        selected_position = st.number_input(
-            "Test split row position",
-            min_value=0,
-            max_value=num_test_samples - 1,
-            value=int(st.session_state.get("sample_index", 0)),
-            step=1,
-        )
-        selected_position = int(selected_position)
-        st.session_state["sample_index"] = selected_position
+        selector_col, info_col = st.columns([1, 2])
+        with selector_col:
+            # Shared across tabs via session_state so Tab 4 explains the sample
+            # selected here (SDS §18, Tab 4).
+            selected_position = st.number_input(
+                "Test split row position",
+                min_value=0,
+                max_value=num_test_samples - 1,
+                value=int(st.session_state.get("sample_index", 0)),
+                step=1,
+            )
+            selected_position = int(selected_position)
+            st.session_state["sample_index"] = selected_position
+
+        with info_col:
+            render_section_card(
+                "Shared sample selection",
+                (
+                    f"Currently inspecting held-out test row #{selected_position:,} "
+                    f"of {num_test_samples:,}. This selection is linked with the "
+                    "Explainability tab so SHAP values describe the same sample."
+                ),
+                subtitle="Held-out test split (read-only inference)",
+            )
 
         model_path = DEFAULT_V2_MODEL_PATH
         model = _load_model(model_path)
@@ -122,14 +209,22 @@ def render_explorer_tab(config: dict) -> None:
         reverse_mapping = _reverse_class_mapping(class_mapping)
 
         st.divider()
-        st.subheader("Prediction")
+        render_step_indicator(
+            3,
+            "Prediction & class probabilities",
+            "Predicted class, ground-truth label, and full probability distribution.",
+            status="done",
+        )
         render_model_bar(DEFAULT_V2_MODEL_LABEL)
-        prediction_row = st.columns(3)
+
+        confidence = float(probabilities[predicted_index])
+        is_match = predicted_class_name == true_class_name
+        prediction_row = st.columns(4)
         prediction_row[0].metric("Predicted class", predicted_class_name)
         prediction_row[1].metric("True class", true_class_name)
-        prediction_row[2].metric(
-            "Confidence",
-            f"{float(probabilities[predicted_index]):.4f}",
+        prediction_row[2].metric("Confidence", f"{confidence:.4f}")
+        prediction_row[3].metric(
+            "Match", "Correct" if is_match else "Mismatch"
         )
 
         st.subheader("Prediction probabilities")
@@ -139,11 +234,20 @@ def render_explorer_tab(config: dict) -> None:
                 reverse_mapping[index] for index in range(len(probabilities))
             ],
         )
-        st.bar_chart(probability_frame, horizontal=True)
-        st.dataframe(
-            probability_frame.sort_values("probability", ascending=False),
-            use_container_width=True,
-        )
+
+        chart_col, table_col = st.columns([3, 2])
+        with chart_col:
+            prob_fig = _build_probability_chart(
+                probability_frame, predicted_class_name
+            )
+            st.plotly_chart(prob_fig, use_container_width=True)
+        with table_col:
+            st.caption("Sorted class probabilities (exact values)")
+            st.dataframe(
+                probability_frame.sort_values("probability", ascending=False),
+                use_container_width=True,
+                height=max(300, len(probability_frame) * 28 + 60),
+            )
 
         with st.expander("Selected row (processed feature values)"):
             st.dataframe(raw_row.T, use_container_width=True)

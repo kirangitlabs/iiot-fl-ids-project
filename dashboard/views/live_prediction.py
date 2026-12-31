@@ -1,6 +1,7 @@
 """Tab 5: Batch prediction on a user-uploaded traffic CSV."""
 
 import hashlib
+import html
 import io
 import json
 import os
@@ -20,7 +21,21 @@ from dashboard.shared import (
     _parse_uploaded_csv,
     _predict_uploaded_file,
 )
-from dashboard.styles import render_model_bar
+from dashboard.styles import (
+    ERR_BG,
+    ERR_BORDER,
+    OK_BG,
+    OK_BORDER,
+    SURFACE_WHITE,
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    WARN_BG,
+    WARN_BORDER,
+    render_empty_state,
+    render_model_bar,
+    render_section_card,
+    render_step_indicator,
+)
 from src.explainability.shap_utils import (
     explain_single_prediction,
     get_top_feature_contributions,
@@ -75,6 +90,41 @@ def _read_preview_csv(uploaded_file, nrows: int = PREVIEW_NROWS) -> pd.DataFrame
     return frame
 
 
+def _render_match_banner(
+    match_level: str,
+    num_matched: int,
+    num_expected: int,
+    detail: str,
+) -> None:
+    """Render a flat status banner distinguishing Full, Partial, and Blocked matches."""
+    if match_level == "Full":
+        bg, border, badge = OK_BG, OK_BORDER, "FULL MATCH"
+    elif match_level == "Blocked":
+        bg, border, badge = ERR_BG, ERR_BORDER, "BLOCKED"
+    else:
+        bg, border, badge = WARN_BG, WARN_BORDER, f"{match_level.upper()} MATCH"
+
+    ratio_text = f"{num_matched} / {num_expected} required columns matched"
+    st.markdown(
+        f'<div style="background-color:{bg};border:1px solid {border};'
+        f'border-left:4px solid {border};border-radius:6px;'
+        f'padding:0.75rem 0.95rem;margin:0.5rem 0 0.85rem 0;">'
+        f'<div style="display:flex;flex-wrap:wrap;align-items:center;'
+        f'gap:0.6rem;margin-bottom:0.25rem;">'
+        f'<span style="background-color:{border};color:{SURFACE_WHITE};'
+        f'font-size:0.7rem;font-weight:700;letter-spacing:0.05em;'
+        f'padding:0.18rem 0.5rem;border-radius:4px;">{html.escape(badge)}</span>'
+        f'<span style="color:{TEXT_PRIMARY};font-size:0.86rem;font-weight:600;'
+        f'font-variant-numeric:tabular-nums;">{html.escape(ratio_text)}</span>'
+        f"</div>"
+        f'<div style="color:{TEXT_MUTED};font-size:0.84rem;line-height:1.45;">'
+        f"{html.escape(detail)}"
+        f"</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
 def _render_live_prediction_explanation(
     config: dict,
     results: pd.DataFrame,
@@ -121,7 +171,12 @@ def _render_live_prediction_explanation(
         None
     """
     st.divider()
-    st.subheader("Why did the model make this prediction?")
+    render_step_indicator(
+        4,
+        "SHAP explanation for a selected row",
+        "Inspect signed feature contributions pushing toward or against the model's predicted class.",
+        status="active",
+    )
     render_model_bar(model_label)
 
     background_path = os.path.join(
@@ -142,7 +197,10 @@ def _render_live_prediction_explanation(
         row_options = results["row"].tolist()
 
     if not row_options or X_uploaded is None or len(X_uploaded) == 0:
-        st.info("No feature vectors are available for SHAP explanation.")
+        render_empty_state(
+            "No rows available for SHAP explanation",
+            "No feature vectors were retained for explanation. Predictions above remain available.",
+        )
         return
 
     if shap_truncated:
@@ -152,13 +210,24 @@ def _render_live_prediction_explanation(
             "memory usage safe."
         )
 
-    selected_row = st.selectbox(
-        "Select a predicted row to explain",
-        options=row_options,
-        index=0,
-        key="live_prediction_explain_row",
-        help="Row numbers match the uploaded CSV's data lines.",
-    )
+    with st.container(border=True):
+        ctrl_row, ctrl_top = st.columns([2, 1])
+        with ctrl_row:
+            selected_row = st.selectbox(
+                "Select a predicted row to explain",
+                options=row_options,
+                index=0,
+                key="live_prediction_explain_row",
+                help="Row numbers match the uploaded CSV's data lines.",
+            )
+        with ctrl_top:
+            top_n = st.slider(
+                "Number of features to show",
+                min_value=10,
+                max_value=20,
+                value=15,
+                key="live_prediction_top_n",
+            )
 
     if shap_row_numbers is not None and len(shap_row_numbers) > 0:
         tensor_pos = int(shap_row_numbers.index(selected_row))
@@ -179,14 +248,6 @@ def _render_live_prediction_explanation(
     detail_row[1].metric("Predicted class", predicted_class)
     detail_row[2].metric("Confidence", f"{confidence:.4f}")
     detail_row[3].metric("Status", status)
-
-    top_n = st.slider(
-        "Number of features to show",
-        min_value=10,
-        max_value=20,
-        value=15,
-        key="live_prediction_top_n",
-    )
 
     try:
         with st.spinner("Computing SHAP explanation..."):
@@ -219,35 +280,38 @@ def _render_live_prediction_explanation(
         return
 
     contribution_frame = pd.DataFrame(contributions)
-
-    st.caption(
-        f"Signed SHAP contributions toward **{predicted_class}**. Positive "
-        f"values pushed the model toward this class; negative values pushed "
-        f"against it."
-    )
-
-    # Ascending so the largest magnitude lands at the top of a horizontal bar.
-    chart_frame = contribution_frame.set_index("feature")[
-        ["shap_value"]
-    ].iloc[::-1]
-    st.bar_chart(chart_frame, horizontal=True)
-
-    st.dataframe(
-        contribution_frame[
-            ["feature", "feature_value", "shap_value", "direction"]
-        ].style.format(
-            {"feature_value": "{:.4f}", "shap_value": "{:+.6f}"}
-        ),
-        use_container_width=True,
-    )
-
     strongest = contribution_frame.iloc[0]
-    st.info(
-        f"The strongest single factor was **{strongest['feature']}** "
-        f"(value {strongest['feature_value']:.4f}), which "
-        f"{strongest['direction']} the model's confidence in "
-        f"**{predicted_class}**."
+
+    render_section_card(
+        "Strongest contributing factor",
+        f"{strongest['feature']} (value {strongest['feature_value']:.4f}) "
+        f"{strongest['direction']} the model's confidence in {predicted_class} "
+        f"(SHAP {strongest['shap_value']:+.6f}).",
+        subtitle=f"Row {int(selected_row)} | Predicted class: {predicted_class}",
     )
+
+    with st.container(border=True):
+        st.markdown(f"**Signed SHAP contributions toward `{predicted_class}`**")
+        st.caption(
+            "Positive values pushed the model toward this class; "
+            "negative values pushed against it."
+        )
+        # Ascending so the largest magnitude lands at the top of a horizontal bar.
+        chart_frame = contribution_frame.set_index("feature")[
+            ["shap_value"]
+        ].iloc[::-1]
+        st.bar_chart(chart_frame, horizontal=True)
+
+    with st.expander("Feature contribution table", expanded=True):
+        st.dataframe(
+            contribution_frame[
+                ["feature", "feature_value", "shap_value", "direction"]
+            ].style.format(
+                {"feature_value": "{:.4f}", "shap_value": "{:+.6f}"}
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
 
     st.download_button(
         "Download this explanation as CSV",
@@ -296,8 +360,9 @@ def render_live_prediction_tab(config: dict) -> None:
             "and the selected model; missing required columns default to `0`, "
             "and extra/new columns are ignored and listed below."
         )
-        st.info(
-            "The model detects, code summarises, and the AI only explains. Nothing blocks traffic."
+        render_section_card(
+            "Read-only passive detection workflow",
+            "The model detects, code summarises, and the AI only explains. Nothing blocks traffic.",
         )
 
         summary_row = st.columns(3)
@@ -323,13 +388,6 @@ def render_live_prediction_tab(config: dict) -> None:
                 "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
             ),
         }
-        selected_model_label = st.selectbox(
-            "Prediction model",
-            list(model_options.keys()),
-            index=0,
-            key="live_prediction_model",
-        )
-        model_path = model_options[selected_model_label]
 
         def _on_live_upload_change() -> None:
             if st.session_state.get("live_prediction_upload") is None:
@@ -337,12 +395,28 @@ def render_live_prediction_tab(config: dict) -> None:
                 st.session_state.pop("live_mapping_file_sig", None)
                 st.session_state.pop("live_mapping_choices", None)
 
-        uploaded_file = st.file_uploader(
-            "Network traffic CSV",
-            type=["csv"],
-            key="live_prediction_upload",
-            on_change=_on_live_upload_change,
-        )
+        with st.container(border=True):
+            upload_col, model_col = st.columns([3, 2])
+            with upload_col:
+                uploaded_file = st.file_uploader(
+                    "Network traffic CSV",
+                    type=["csv"],
+                    key="live_prediction_upload",
+                    on_change=_on_live_upload_change,
+                )
+            with model_col:
+                selected_model_label = st.selectbox(
+                    "Prediction model",
+                    list(model_options.keys()),
+                    index=0,
+                    key="live_prediction_model",
+                )
+                st.caption(
+                    f"Max file size: {MAX_UPLOAD_BYTES // (1024 * 1024)} MB. "
+                    f"Files over {LARGE_FILE_THRESHOLD_BYTES // (1024 * 1024)} MB "
+                    f"use chunked streaming ({DEFAULT_CHUNK_SIZE:,} rows/chunk)."
+                )
+        model_path = model_options[selected_model_label]
 
         results = None
         report = None
@@ -388,25 +462,30 @@ def render_live_prediction_tab(config: dict) -> None:
                 )
                 st.session_state.pop("live_prediction_state", None)
 
-            st.subheader("1. Review column mappings")
-            st.caption(
-                "Review the suggested mappings before predicting. Change a target "
-                "column or choose `(ignore)` to remove it. Two source columns "
-                "cannot map to the same target. Label columns (`Attack_type`, "
-                "`Attack_label`) and completely empty columns are never used as "
-                "model inputs."
+            step1_status = (
+                "done"
+                if st.session_state.get("live_prediction_state") is not None
+                else "active"
+            )
+            render_step_indicator(
+                1,
+                "Review column mappings",
+                "Verify suggested mappings or choose (ignore) before scoring. Two source columns cannot map to the same target. Label columns (Attack_type, Attack_label) and completely empty columns are excluded automatically.",
+                status=step1_status,
             )
 
-            if suggestion["protected_columns"]:
-                st.info(
-                    "Label column(s) kept out of model inputs: "
-                    + ", ".join(f"`{c}`" for c in suggestion["protected_columns"])
-                )
-            if suggestion.get("display_only_columns"):
-                st.info(
-                    "Display-only column(s) kept for Incident Report (never passed to model): "
-                    + ", ".join(f"`{c}`" for c in suggestion["display_only_columns"])
-                )
+            if suggestion["protected_columns"] or suggestion.get("display_only_columns"):
+                excl_left, excl_right = st.columns(2)
+                if suggestion["protected_columns"]:
+                    excl_left.info(
+                        "Label column(s) kept out of model inputs: "
+                        + ", ".join(f"`{c}`" for c in suggestion["protected_columns"])
+                    )
+                if suggestion.get("display_only_columns"):
+                    excl_right.info(
+                        "Display-only column(s) kept for Incident Report (never passed to model): "
+                        + ", ".join(f"`{c}`" for c in suggestion["display_only_columns"])
+                    )
             if suggestion["empty_columns"]:
                 st.caption(
                     "Completely empty column(s) excluded from matching: "
@@ -430,6 +509,9 @@ def render_live_prediction_tab(config: dict) -> None:
                     suggestion["risky_mappings"] or suggestion["protocol_warnings"]
                 ),
             ):
+                hdr_src, hdr_dst = st.columns([2, 3])
+                hdr_src.caption("SOURCE COLUMN")
+                hdr_dst.caption("TARGET MODEL COLUMN")
                 for src in mappable_cols:
                     default_target = saved_choices.get(src, "(ignore)")
                     default_idx = (
@@ -549,8 +631,9 @@ def render_live_prediction_tab(config: dict) -> None:
                 )
                 active_model_path = existing_state.get("model_path", model_path)
             else:
-                st.info(
-                    "Review the mappings above and click **Run Prediction** to continue."
+                render_empty_state(
+                    "Ready to run predictions",
+                    "Review the column mappings above and click Run Prediction to generate compatibility checks, predictions, incident summaries, and SHAP explanations.",
                 )
                 return
 
@@ -566,29 +649,40 @@ def render_live_prediction_tab(config: dict) -> None:
                 f"(model: {active_model_label})"
             )
         else:
-            st.info("Upload a CSV file to review column mappings and run predictions.")
+            render_empty_state(
+                "No traffic CSV uploaded",
+                "Upload a CSV file above to review column mappings, verify schema compatibility, run predictions, and inspect SHAP explanations.",
+            )
             return
 
         schema_report = report.get("schema_report")
         if schema_report is not None:
             st.divider()
-            st.subheader("2. Column compatibility & data checks")
+            render_step_indicator(
+                2,
+                "Column compatibility & data checks",
+                "Schema match level, data quality warnings, and matched/missing/extra column breakdown.",
+                status="active" if report.get("blocked") else "done",
+            )
             match_level = schema_report.get("match_level", "Unknown")
             if match_level == "Full":
-                st.success(
-                    "Match level: **Full** — all required columns matched. "
-                    "Note: matching all columns does **not** guarantee that "
-                    "predictions are correct."
+                match_detail = (
+                    "All required columns matched. Note: matching all columns "
+                    "does not guarantee that predictions are correct."
                 )
             elif match_level == "Blocked":
-                st.error(
-                    f"Match level: **Blocked** — {report.get('blocked_reason') or 'Below 50% required columns matched.'}"
+                match_detail = (
+                    report.get("blocked_reason")
+                    or "Below 50% required columns matched."
                 )
             else:
-                st.warning(
-                    f"Match level: **{match_level}** — missing columns were "
-                    "filled with `0`."
-                )
+                match_detail = "Missing required columns were filled with 0."
+            _render_match_banner(
+                match_level,
+                schema_report["num_matched"],
+                schema_report["num_expected"],
+                match_detail,
+            )
 
             compat_row = st.columns(3)
             compat_row[0].metric(
@@ -698,7 +792,12 @@ def render_live_prediction_tab(config: dict) -> None:
             return
 
         st.divider()
-        st.subheader("3. Summary")
+        render_step_indicator(
+            3,
+            "Summary, predictions & incident report",
+            "Aggregate counts, per-row classifications, class distribution, and predicted attack summary.",
+            status="done",
+        )
         render_model_bar(active_model_label)
         attack_count = int((results["status"] == "Attack").sum())
         normal_count = int((results["status"] == "Normal").sum())
@@ -711,35 +810,36 @@ def render_live_prediction_tab(config: dict) -> None:
 
         evaluation = report.get("evaluation")
         if evaluation is not None:
-            st.subheader("Real accuracy (from `Attack_type` — never passed to model)")
-            st.caption(
-                f"Rows skipped for bad data: {evaluation['num_skipped_bad_rows']:,} | "
-                f"Predicted rows with unknown/blank labels: "
-                f"{evaluation['num_unknown_label_rows']:,} | "
-                f"Rows evaluated: {evaluation['num_evaluated_rows']:,}"
-            )
-            if evaluation["present_true_labels"]:
-                st.write(
-                    "**True classes present in file:** "
-                    + ", ".join(f"`{c}`" for c in evaluation["present_true_labels"])
+            with st.container(border=True):
+                st.subheader("Real accuracy (from `Attack_type` — never passed to model)")
+                st.caption(
+                    f"Rows skipped for bad data: {evaluation['num_skipped_bad_rows']:,} | "
+                    f"Predicted rows with unknown/blank labels: "
+                    f"{evaluation['num_unknown_label_rows']:,} | "
+                    f"Rows evaluated: {evaluation['num_evaluated_rows']:,}"
                 )
-            if evaluation["unknown_labels"]:
-                st.warning(
-                    "Unknown label name(s) reported (not guessed): "
-                    + ", ".join(f"`{u}`" for u in evaluation["unknown_labels"])
-                )
-            if evaluation["num_evaluated_rows"] > 0:
-                eval_cols = st.columns(2)
-                eval_cols[0].metric(
-                    "Accuracy", f"{evaluation['accuracy'] * 100:.2f}%"
-                )
-                eval_cols[1].metric(
-                    "Macro F1 (true classes present)",
-                    f"{evaluation['macro_f1']:.4f}",
-                )
-                if evaluation["confusion_matrix"] is not None:
-                    with st.expander("Confusion matrix (rows=true, cols=predicted)"):
-                        st.table(evaluation["confusion_matrix"])
+                if evaluation["present_true_labels"]:
+                    st.write(
+                        "**True classes present in file:** "
+                        + ", ".join(f"`{c}`" for c in evaluation["present_true_labels"])
+                    )
+                if evaluation["unknown_labels"]:
+                    st.warning(
+                        "Unknown label name(s) reported (not guessed): "
+                        + ", ".join(f"`{u}`" for u in evaluation["unknown_labels"])
+                    )
+                if evaluation["num_evaluated_rows"] > 0:
+                    eval_cols = st.columns(2)
+                    eval_cols[0].metric(
+                        "Accuracy", f"{evaluation['accuracy'] * 100:.2f}%"
+                    )
+                    eval_cols[1].metric(
+                        "Macro F1 (true classes present)",
+                        f"{evaluation['macro_f1']:.4f}",
+                    )
+                    if evaluation["confusion_matrix"] is not None:
+                        with st.expander("Confusion matrix (rows=true, cols=predicted)"):
+                            st.table(evaluation["confusion_matrix"])
 
         if schema_report is None and report["ignored_columns"]:
             st.caption(
@@ -756,10 +856,12 @@ def render_live_prediction_tab(config: dict) -> None:
         st.dataframe(
             results.head(DISPLAY_MAX_ROWS).style.format({"confidence": "{:.4f}"}),
             use_container_width=True,
+            hide_index=True,
         )
 
-        st.subheader("Predicted class distribution")
-        st.bar_chart(results["predicted_class"].value_counts())
+        with st.container(border=True):
+            st.markdown("**Predicted class distribution**")
+            st.bar_chart(results["predicted_class"].value_counts())
 
         st.download_button(
             "Download predictions as CSV",
@@ -771,7 +873,7 @@ def render_live_prediction_tab(config: dict) -> None:
         incident_report = report.get("incident_report")
         if incident_report is not None:
             st.divider()
-            st.subheader("4. Incident Report (Predicted Attacks)")
+            st.subheader("Incident Report (Predicted Attacks)")
             render_model_bar(active_model_label)
             if incident_report.get("unreliable"):
                 st.warning(
@@ -787,7 +889,10 @@ def render_live_prediction_tab(config: dict) -> None:
 
             entries = incident_report.get("entries", [])
             if not entries:
-                st.info("No predicted attacks were found in the predicted rows.")
+                render_empty_state(
+                    "No predicted attacks detected",
+                    "No predicted attacks were found in the predicted rows.",
+                )
             else:
                 table_rows = [
                     {
@@ -803,18 +908,30 @@ def render_live_prediction_tab(config: dict) -> None:
                     }
                     for e in entries
                 ]
-                st.table(pd.DataFrame(table_rows))
+                st.dataframe(
+                    pd.DataFrame(table_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                )
 
+                st.markdown("**Attack guidance & precautions**")
                 for e in entries:
                     with st.expander(
-                        f"{e['predicted_attack']} — {e['severity']} "
-                        f"({e['row_count']} row(s))"
+                        f"{e['predicted_attack']}  |  Severity: {e['severity']}  |  "
+                        f"{e['row_count']} row(s)"
                     ):
-                        st.markdown(f"**Meaning:** {e['meaning']}")
                         if e["precautions"]:
-                            st.markdown("**Precautions:**")
-                            for p in e["precautions"]:
-                                st.markdown(f"- {p}")
+                            info_col, prec_col = st.columns([2, 3])
+                            with info_col:
+                                st.markdown("**Meaning**")
+                                st.write(e["meaning"])
+                            with prec_col:
+                                st.markdown("**Precautions**")
+                                for p in e["precautions"]:
+                                    st.markdown(f"- {p}")
+                        else:
+                            st.markdown("**Meaning**")
+                            st.write(e["meaning"])
 
                 dl_md, dl_csv = st.columns(2)
                 dl_md.download_button(

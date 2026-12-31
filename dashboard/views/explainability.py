@@ -19,7 +19,11 @@ from dashboard.shared import (
     _load_single_sample,
     _score_single_sample,
 )
-from dashboard.styles import render_model_bar
+from dashboard.styles import (
+    render_empty_state,
+    render_model_bar,
+    render_section_card,
+)
 from src.explainability.shap_utils import explain_single_prediction
 from src.utils.model_io import CheckpointLoadError
 
@@ -34,6 +38,9 @@ def render_explainability_tab(config: dict) -> None:
         None
     """
     st.header("Explainability")
+    st.caption(
+        "Local single-sample SHAP attribution and precomputed global SHAP feature importance."
+    )
 
     try:
         artifacts_dir = config["paths"]["artifacts_dir"]
@@ -85,20 +92,23 @@ def render_explainability_tab(config: dict) -> None:
             f"Local explanation for test split position #{sample_index} "
             f"(processed row index {processed_row_index:,})",
         )
-        st.caption(
-            f"**Model (local explanation):** {DEFAULT_V2_MODEL_LABEL} | "
+        render_section_card(
+            "Local Single-Sample Explanation",
             f"Explaining test split position #{sample_index} "
             f"(processed row index {processed_row_index:,}) — the sample "
-            f"selected on the Dataset & Model Explorer tab."
+            "selected on the Dataset & Model Explorer tab.",
+            subtitle=f"Model (local explanation): {DEFAULT_V2_MODEL_LABEL}",
         )
 
-        detail_row = st.columns(4)
-        detail_row[0].metric("Test split position", f"{sample_index:,}")
-        detail_row[1].metric("Predicted class", predicted_class_name)
-        detail_row[2].metric("True class", true_class_name)
-        detail_row[3].metric(
-            "Confidence", f"{float(probabilities[predicted_index]):.4f}"
-        )
+        with st.container(border=True):
+            st.caption("Selected sample summary")
+            detail_row = st.columns(4)
+            detail_row[0].metric("Test split position", f"{sample_index:,}")
+            detail_row[1].metric("Predicted class", predicted_class_name)
+            detail_row[2].metric("True class", true_class_name)
+            detail_row[3].metric(
+                "Confidence", f"{float(probabilities[predicted_index]):.4f}"
+            )
 
         shap_values = explain_single_prediction(model, explainer, X_sample)
 
@@ -109,38 +119,48 @@ def render_explainability_tab(config: dict) -> None:
         top_n = min(20, len(contributions))
         order = np.argsort(contributions)[::-1][:top_n]
 
-        st.subheader(f"Top {top_n} contributing features for this prediction")
-        st.bar_chart(
-            pd.DataFrame(
-                {"mean |SHAP value|": contributions[order]},
-                index=[feature_columns[i] for i in order],
-            ),
-            horizontal=True,
-        )
+        with st.container(border=True):
+            st.subheader(f"Top {top_n} contributing features for this prediction")
+            st.caption(
+                f"Mean absolute SHAP value across all classes for test split "
+                f"position #{sample_index} ({DEFAULT_V2_MODEL_LABEL})."
+            )
+            st.bar_chart(
+                pd.DataFrame(
+                    {"mean |SHAP value|": contributions[order]},
+                    index=[feature_columns[i] for i in order],
+                ),
+                horizontal=True,
+            )
 
         st.divider()
         summary_csv_path = os.path.join(shap_plots_dir, "shap_summary_values.csv")
-        st.subheader(
-            "Global SHAP summary (generated from the Centralized CNN-GRU model)"
-        )
-        st.caption(
-            "These precomputed global SHAP values were computed offline from the "
-            "Centralized CNN-GRU model, whereas the single-sample explanation "
-            f"above uses {DEFAULT_V2_MODEL_LABEL}."
-        )
-        try:
-            global_shap_df = load_global_shap_summary(shap_plots_dir)
-            st.plotly_chart(
-                build_global_shap_summary_figure(global_shap_df),
-                use_container_width=True,
+        with st.container(border=True):
+            st.subheader(
+                "Global SHAP summary (generated from the Centralized CNN-GRU model)"
             )
-        except FileNotFoundError:
-            st.warning(
-                f"Global SHAP summary CSV not found at '{summary_csv_path}'. "
-                "Run experiments/compute_global_shap_values_v2.py to generate it."
+            st.caption(
+                "These precomputed global SHAP values were computed offline from the "
+                "Centralized CNN-GRU model, whereas the single-sample explanation "
+                f"above uses {DEFAULT_V2_MODEL_LABEL}."
             )
-        except ValueError as exc:
-            st.warning(f"Global SHAP summary CSV could not be loaded: {exc}")
+            try:
+                global_shap_df = load_global_shap_summary(shap_plots_dir)
+                st.plotly_chart(
+                    build_global_shap_summary_figure(global_shap_df),
+                    use_container_width=True,
+                )
+            except FileNotFoundError:
+                render_empty_state(
+                    "Global SHAP summary unavailable",
+                    f"CSV not found at '{summary_csv_path}'. "
+                    "Run experiments/compute_global_shap_values_v2.py to generate it.",
+                )
+            except ValueError as exc:
+                render_empty_state(
+                    "Global SHAP summary could not be loaded",
+                    str(exc),
+                )
 
     except CheckpointLoadError as exc:
         st.error(f"Model checkpoint could not be loaded: {exc}")

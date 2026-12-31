@@ -19,6 +19,7 @@ from dashboard.charts import (
     load_training_histories,
     models_without_training_curves,
 )
+from dashboard.styles import render_empty_state, render_section_card
 
 
 def render_comparison_tab(config: dict) -> None:
@@ -31,6 +32,9 @@ def render_comparison_tab(config: dict) -> None:
         None
     """
     st.header("FL vs. Centralized (66 Features)")
+    st.caption(
+        "Read-only evaluation across 6 saved v2 models on the same 389,090 held-out test rows."
+    )
 
     try:
         results_dir = config["paths"]["results_dir"]
@@ -43,23 +47,33 @@ def render_comparison_tab(config: dict) -> None:
             use_container_width=True,
             hide_index=True,
         )
-        st.caption(
-            "All metrics are read directly from saved v2 artifacts under "
-            "`outputs/results_v2/` (389,090 held-out test rows). "
-            "Random Forest is a centralized tree ensemble with `balanced` class weights; "
-            "the remaining five models use `sqrt_balanced_cap_10.0` class weights."
+        render_section_card(
+            title="Benchmark Methodology",
+            subtitle="Saved v2 artifacts | outputs/results_v2/",
+            body=(
+                "All metrics are read directly from saved v2 artifacts under "
+                "outputs/results_v2/ (389,090 held-out test rows). "
+                "Random Forest is a centralized tree ensemble with balanced class weights; "
+                "the remaining five models use sqrt_balanced_cap_10.0 class weights."
+            ),
         )
 
         # 2. Overview bar charts
         st.divider()
         st.subheader("Overview Metrics")
-        col1, col2 = st.columns(2)
+        st.caption(
+            "Compare aggregate classification quality (Accuracy and Macro F1) alongside "
+            "operational false alarm rate (FPR) across all six models."
+        )
+        col1, col2 = st.columns(2, gap="large")
         with col1:
+            st.caption("Accuracy & Macro F1")
             st.plotly_chart(
                 build_accuracy_macro_f1_figure(comp_df),
                 use_container_width=True,
             )
         with col2:
+            st.caption("False Alarm Rate (FPR)")
             st.plotly_chart(
                 build_false_alarm_rate_figure(comp_df),
                 use_container_width=True,
@@ -69,12 +83,19 @@ def render_comparison_tab(config: dict) -> None:
         st.divider()
         st.subheader("Per-Class F1 Comparison (15 Classes × 6 Models)")
         per_class_df = load_all_per_class_metrics(results_dir)
-        f1_view = st.radio(
-            "View mode",
-            options=["Heatmap", "Grouped Bar"],
-            horizontal=True,
-            key="comparison_f1_view",
-        )
+        f1_info_col, f1_ctrl_col = st.columns([2, 1], vertical_alignment="bottom")
+        with f1_info_col:
+            st.caption(
+                "Switch between a compact matrix view and a grouped bar comparison "
+                "across all 15 traffic classes."
+            )
+        with f1_ctrl_col:
+            f1_view = st.radio(
+                "View mode",
+                options=["Heatmap", "Grouped Bar"],
+                horizontal=True,
+                key="comparison_f1_view",
+            )
         if f1_view == "Heatmap":
             st.plotly_chart(
                 build_per_class_f1_heatmap(per_class_df),
@@ -89,8 +110,12 @@ def render_comparison_tab(config: dict) -> None:
         # 4. Interactive 15x15 confusion matrix explorer
         st.divider()
         st.subheader("Confusion Matrix Explorer (15 × 15)")
+        st.caption(
+            "Inspect raw sample counts or row-normalized recall percentages "
+            "for each saved model."
+        )
         model_names = [spec.display_name for spec in MODEL_SPECS]
-        cm_col1, cm_col2 = st.columns([2, 1])
+        cm_col1, cm_col2 = st.columns([3, 1], vertical_alignment="bottom")
         with cm_col1:
             selected_model = st.selectbox(
                 "Select model",
@@ -119,12 +144,19 @@ def render_comparison_tab(config: dict) -> None:
             "Validation Accuracy": "val_accuracy",
             "Training Loss": "loss",
         }
-        selected_metric_label = st.radio(
-            "Metric",
-            options=list(curve_metric_map.keys()),
-            horizontal=True,
-            key="comparison_curve_metric",
-        )
+        curve_info_col, curve_ctrl_col = st.columns([1.4, 1.6], vertical_alignment="bottom")
+        with curve_info_col:
+            st.caption(
+                "Epoch-by-epoch (centralized) or round-by-round (federated) progression "
+                "for the four iterative neural models."
+            )
+        with curve_ctrl_col:
+            selected_metric_label = st.radio(
+                "Metric",
+                options=list(curve_metric_map.keys()),
+                horizontal=True,
+                key="comparison_curve_metric",
+            )
         st.plotly_chart(
             build_training_curves_figure(
                 histories,
@@ -133,16 +165,21 @@ def render_comparison_tab(config: dict) -> None:
             use_container_width=True,
         )
         missing_models = ", ".join(models_without_training_curves())
-        st.caption(
-            f"Diamond markers indicate the selected best checkpoint (`is_best=True`) "
-            f"for validation metrics. Note: {missing_models} are non-iterative / "
-            "single-fit scikit-learn models and do not produce epoch-by-epoch "
-            "training curves."
+        render_section_card(
+            title="Curve Scope & Checkpoint Markers",
+            subtitle="4 iterative neural models",
+            body=(
+                "Diamond markers indicate the selected best checkpoint (is_best=True) "
+                f"for validation metrics. Note: {missing_models} are non-iterative / "
+                "single-fit scikit-learn models and do not produce epoch-by-epoch "
+                "training curves."
+            ),
         )
 
     except FileNotFoundError as exc:
-        st.error(
-            f"Comparison artifacts not found under outputs/results_v2/: {exc}"
+        render_empty_state(
+            title="Comparison artifacts not found",
+            message=f"Expected saved v2 artifacts under outputs/results_v2/: {exc}",
         )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Comparison tab could not render: {exc}")
