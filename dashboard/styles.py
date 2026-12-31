@@ -65,8 +65,8 @@ h2 {{
     font-size: 1.35rem;
     font-weight: 600;
     letter-spacing: -0.01em;
-    margin-top: 1.25rem;
-    margin-bottom: 0.65rem;
+    margin-top: 0.9rem;
+    margin-bottom: 0.55rem;
     padding-bottom: 0.35rem;
     border-bottom: 1px solid {BORDER_MUTED};
 }}
@@ -75,8 +75,8 @@ h3 {{
     color: {ACCENT};
     font-size: 1.05rem;
     font-weight: 600;
-    margin-top: 1.15rem;
-    margin-bottom: 0.45rem;
+    margin-top: 0.85rem;
+    margin-bottom: 0.4rem;
 }}
 
 /* Sidebar styling */
@@ -352,7 +352,7 @@ div[data-testid="stAlert"]:has([data-testid="stNotificationContentSuccess"]) {{
 hr {{
     border: none;
     border-top: 1px solid {BORDER_MUTED};
-    margin: 1.25rem 0;
+    margin: 1rem 0;
 }}
 
 [data-testid="stCaptionContainer"] {{
@@ -368,6 +368,137 @@ hr {{
     border-radius: 6px;
     padding: 0.65rem 0.85rem;
     margin-bottom: 0.55rem;
+}}
+
+/* Reusable section card */
+.sn-section-card {{
+    background-color: {SURFACE_WHITE};
+    border: 1px solid {BORDER};
+    border-left: 3px solid {ACCENT};
+    border-radius: 6px;
+    padding: 0.85rem 1rem;
+    margin: 0.65rem 0 0.85rem 0;
+}}
+
+.sn-section-card-header {{
+    margin-bottom: 0.45rem;
+}}
+
+.sn-section-card-title {{
+    color: {TEXT_PRIMARY};
+    font-size: 0.96rem;
+    font-weight: 600;
+    line-height: 1.3;
+}}
+
+.sn-section-card-subtitle {{
+    color: {TEXT_MUTED};
+    font-size: 0.8rem;
+    margin-top: 0.15rem;
+    line-height: 1.35;
+}}
+
+.sn-section-card-body {{
+    color: {TEXT_PRIMARY};
+    font-size: 0.86rem;
+    line-height: 1.45;
+}}
+
+/* Numbered step indicator */
+.sn-step-indicator {{
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    background-color: {SURFACE};
+    border: 1px solid {BORDER};
+    border-left: 3px solid {BORDER};
+    border-radius: 6px;
+    padding: 0.6rem 0.85rem;
+    margin: 0.75rem 0 0.6rem 0;
+}}
+
+.sn-step-indicator--active {{
+    background-color: {ACCENT_TINT};
+    border-color: {BORDER};
+    border-left-color: {ACCENT};
+}}
+
+.sn-step-indicator--done {{
+    background-color: {OK_BG};
+    border-color: {BORDER};
+    border-left-color: {OK_BORDER};
+}}
+
+.sn-step-number {{
+    flex: 0 0 auto;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: 50%;
+    background-color: {SURFACE_WHITE};
+    border: 1px solid {BORDER};
+    color: {TEXT_MUTED};
+    font-size: 0.78rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    margin-top: 0.05rem;
+    font-variant-numeric: tabular-nums;
+}}
+
+.sn-step-indicator--active .sn-step-number {{
+    background-color: {ACCENT};
+    border-color: {ACCENT};
+    color: {SURFACE_WHITE};
+}}
+
+.sn-step-indicator--done .sn-step-number {{
+    background-color: {OK_BORDER};
+    border-color: {OK_BORDER};
+    color: {SURFACE_WHITE};
+}}
+
+.sn-step-content {{
+    min-width: 0;
+}}
+
+.sn-step-title {{
+    color: {TEXT_PRIMARY};
+    font-size: 0.94rem;
+    font-weight: 600;
+    line-height: 1.3;
+}}
+
+.sn-step-description {{
+    color: {TEXT_MUTED};
+    font-size: 0.81rem;
+    margin-top: 0.15rem;
+    line-height: 1.4;
+}}
+
+/* Empty state placeholder */
+.sn-empty-state {{
+    background-color: {SURFACE};
+    border: 1px dashed {BORDER};
+    border-radius: 6px;
+    padding: 1.5rem 1.25rem;
+    text-align: center;
+    margin: 0.75rem 0 1rem 0;
+}}
+
+.sn-empty-state-title {{
+    color: {TEXT_PRIMARY};
+    font-size: 0.96rem;
+    font-weight: 600;
+    line-height: 1.35;
+}}
+
+.sn-empty-state-message {{
+    color: {TEXT_MUTED};
+    font-size: 0.84rem;
+    margin-top: 0.3rem;
+    line-height: 1.45;
 }}
 </style>
 """
@@ -423,6 +554,87 @@ def render_model_bar(label: str, detail: str | None = None) -> None:
         f'<span class="sn-model-bar-label">Model</span>'
         f"<span>{html.escape(label)}</span>"
         f"{detail_html}"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_section_card(
+    title: str,
+    body: str,
+    subtitle: str | None = None,
+) -> None:
+    """Render a flat bordered card for grouping a short block of related text.
+
+    Use for self-contained callouts, summaries, or metadata sections where
+    content fits in text form rather than wrapping sibling Streamlit widgets.
+    """
+    subtitle_html = (
+        f'<div class="sn-section-card-subtitle">{html.escape(subtitle)}</div>'
+        if subtitle
+        else ""
+    )
+    st.markdown(
+        f'<div class="sn-section-card">'
+        f'<div class="sn-section-card-header">'
+        f'<div class="sn-section-card-title">{html.escape(title)}</div>'
+        f"{subtitle_html}"
+        f"</div>"
+        f'<div class="sn-section-card-body">{html.escape(body)}</div>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_step_indicator(
+    step: int,
+    title: str,
+    description: str | None = None,
+    status: str = "active",
+) -> None:
+    """Render a numbered step header for multi-step workflows.
+
+    Use to label sequential stages (such as Live Prediction's Review mappings,
+    Compatibility checks, Summary, and Incident Report). ``status`` accepts
+    ``"active"``, ``"done"``, or ``"pending"``.
+    """
+    modifier = {
+        "active": " sn-step-indicator--active",
+        "done": " sn-step-indicator--done",
+        "pending": "",
+    }.get(status, "")
+    description_html = (
+        f'<div class="sn-step-description">{html.escape(description)}</div>'
+        if description
+        else ""
+    )
+    st.markdown(
+        f'<div class="sn-step-indicator{modifier}">'
+        f'<div class="sn-step-number">{int(step)}</div>'
+        f'<div class="sn-step-content">'
+        f'<div class="sn-step-title">{html.escape(title)}</div>'
+        f"{description_html}"
+        f"</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_empty_state(title: str, message: str | None = None) -> None:
+    """Render a flat dashed placeholder panel when a tab or section has no data.
+
+    Use before user input is provided (for example, prompting the user to
+    upload a CSV file) or when an optional artifact is unavailable.
+    """
+    message_html = (
+        f'<div class="sn-empty-state-message">{html.escape(message)}</div>'
+        if message
+        else ""
+    )
+    st.markdown(
+        f'<div class="sn-empty-state">'
+        f'<div class="sn-empty-state-title">{html.escape(title)}</div>'
+        f"{message_html}"
         f"</div>",
         unsafe_allow_html=True,
     )
