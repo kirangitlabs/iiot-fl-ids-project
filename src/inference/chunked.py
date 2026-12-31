@@ -325,7 +325,7 @@ def _finalize_evaluation(
     matrix_labels = sorted(set(present_true_labels) | pred_labels_set)
     label_to_idx = {lbl: i for i, lbl in enumerate(matrix_labels)}
 
-    cm = np.zeros((len(matrix_labels), len(matrix_labels)), dtype=int)
+    cm = np.zeros((len(matrix_labels), len(matrix_labels)), dtype=np.int64)
     for (yt, yp), cnt in pair_counts.items():
         cm[label_to_idx[yt], label_to_idx[yp]] += int(cnt)
 
