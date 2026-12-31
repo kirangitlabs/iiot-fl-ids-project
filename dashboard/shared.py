@@ -27,7 +27,7 @@ from src.utils.dataio import read_processed
 
 #: Hard ceiling on an uploaded CSV, so a pathological file cannot exhaust the
 #: dashboard process's memory before validation runs.
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 
 
 # ---------------------------------------------------------------------------
