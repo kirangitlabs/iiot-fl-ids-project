@@ -1,6 +1,7 @@
 """Tab 5: Batch prediction on a user-uploaded traffic CSV."""
 
 import hashlib
+import io
 import json
 import os
 
@@ -10,6 +11,7 @@ import streamlit as st
 
 from dashboard.shared import (
     DEFAULT_V2_MODEL_PATH,
+    MAX_UPLOAD_BYTES,
     _build_explainer,
     _load_inference_bundle,
     _load_model,
@@ -20,6 +22,11 @@ from src.explainability.shap_utils import (
     explain_single_prediction,
     get_top_feature_contributions,
 )
+from src.inference.chunked import (
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_SHAP_SAMPLE_LIMIT,
+    predict_csv_chunked,
+)
 from src.inference.predict import (
     InvalidInputError,
     format_incident_report_markdown,
@@ -29,12 +36,49 @@ from src.inference.predict import (
 )
 from src.utils.model_io import CheckpointLoadError
 
+LARGE_FILE_THRESHOLD_BYTES = 10 * 1024 * 1024
+PREVIEW_NROWS = 5_000
+DISPLAY_MAX_ROWS = 5_000
+
+
+def _compute_stream_signature(uploaded_file) -> str:
+    """Compute a SHA-256 signature by streaming 1 MB chunks without full copy."""
+    digest = hashlib.sha256()
+    uploaded_file.seek(0)
+    while True:
+        chunk = uploaded_file.read(1024 * 1024)
+        if not chunk:
+            break
+        digest.update(chunk)
+    uploaded_file.seek(0)
+    return digest.hexdigest()
+
+
+def _read_preview_csv(uploaded_file, nrows: int = PREVIEW_NROWS) -> pd.DataFrame:
+    """Read a bounded leading slice of an uploaded CSV for mapping review."""
+    uploaded_file.seek(0)
+    try:
+        frame = pd.read_csv(uploaded_file, nrows=nrows, low_memory=False)
+    except pd.errors.EmptyDataError as exc:
+        raise InvalidInputError(
+            "The uploaded CSV file is empty (no columns or rows found)."
+        ) from exc
+    except (pd.errors.ParserError, UnicodeDecodeError) as exc:
+        raise InvalidInputError(
+            f"The uploaded file could not be parsed as a UTF-8 CSV: {exc}"
+        ) from exc
+    finally:
+        uploaded_file.seek(0)
+    return frame
+
 
 def _render_live_prediction_explanation(
     config: dict,
     results: pd.DataFrame,
     X_uploaded: np.ndarray,
     artifacts: dict,
+    shap_row_numbers: list = None,
+    shap_truncated: bool = False,
 ) -> None:
     """Render "Why did the model make this prediction?" for one uploaded row.
 
@@ -59,8 +103,12 @@ def _render_live_prediction_explanation(
         config: The project configuration.
         results: The per-row prediction table from ``predict_dataframe``.
         X_uploaded: The prepared tensor the model scored, row-aligned with
-            ``results``.
+            ``results`` (or with ``shap_row_numbers`` when bounded).
         artifacts: The inference bundle, supplying feature order and classes.
+        shap_row_numbers: Optional list of 1-based row numbers corresponding to
+            ``X_uploaded`` when only a bounded sample was kept for SHAP.
+        shap_truncated: True when only a leading sample of rows is available
+            for SHAP explanations.
 
     Returns:
         None
@@ -81,7 +129,22 @@ def _render_live_prediction_explanation(
         )
         return
 
-    row_options = results["row"].tolist()
+    if shap_row_numbers is not None and len(shap_row_numbers) > 0:
+        row_options = list(shap_row_numbers)
+    else:
+        row_options = results["row"].tolist()
+
+    if not row_options or X_uploaded is None or len(X_uploaded) == 0:
+        st.info("No feature vectors are available for SHAP explanation.")
+        return
+
+    if shap_truncated:
+        st.caption(
+            f"Large upload: SHAP explanations are available for a bounded "
+            f"sample of the first {len(row_options):,} predicted rows to keep "
+            "memory usage safe."
+        )
+
     selected_row = st.selectbox(
         "Select a predicted row to explain",
         options=row_options,
@@ -90,14 +153,18 @@ def _render_live_prediction_explanation(
         help="Row numbers match the uploaded CSV's data lines.",
     )
 
-    # Positional lookup: results is row-aligned with X_uploaded, so the
-    # position in the table is the position in the tensor.
-    position = int(results.index[results["row"] == selected_row][0])
-    sample = X_uploaded[position: position + 1]
+    if shap_row_numbers is not None and len(shap_row_numbers) > 0:
+        tensor_pos = int(shap_row_numbers.index(selected_row))
+        table_pos = int(results.index[results["row"] == selected_row][0])
+    else:
+        # Positional lookup: results is row-aligned with X_uploaded.
+        tensor_pos = int(results.index[results["row"] == selected_row][0])
+        table_pos = tensor_pos
+    sample = X_uploaded[tensor_pos: tensor_pos + 1]
 
-    predicted_class = str(results.loc[position, "predicted_class"])
-    confidence = float(results.loc[position, "confidence"])
-    status = str(results.loc[position, "status"])
+    predicted_class = str(results.loc[table_pos, "predicted_class"])
+    confidence = float(results.loc[table_pos, "confidence"])
+    status = str(results.loc[table_pos, "status"])
     predicted_class_index = artifacts["class_names"].index(predicted_class)
 
     detail_row = st.columns(4)
@@ -274,9 +341,33 @@ def render_live_prediction_tab(config: dict) -> None:
         X_uploaded = None
 
         if uploaded_file is not None:
-            file_bytes = uploaded_file.getvalue()
-            file_sig = hashlib.sha256(file_bytes).hexdigest()
-            preview_df = _parse_uploaded_csv(file_bytes)
+            file_size = getattr(uploaded_file, "size", None)
+            if file_size is None:
+                uploaded_file.seek(0, io.SEEK_END)
+                file_size = uploaded_file.tell()
+                uploaded_file.seek(0)
+            if file_size > MAX_UPLOAD_BYTES:
+                raise InvalidInputError(
+                    f"The uploaded file is {file_size / (1024 * 1024):.1f} MB, "
+                    f"which exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit. "
+                    f"Split it into smaller files."
+                )
+
+            is_large_upload = file_size > LARGE_FILE_THRESHOLD_BYTES
+            if is_large_upload:
+                file_sig = _compute_stream_signature(uploaded_file)
+                preview_df = _read_preview_csv(uploaded_file, nrows=PREVIEW_NROWS)
+                file_bytes = None
+                st.caption(
+                    f"Large CSV detected ({file_size / (1024 * 1024):.1f} MB): "
+                    f"column review uses the first {len(preview_df):,} row(s), and "
+                    f"prediction runs in memory-safe chunks of "
+                    f"{DEFAULT_CHUNK_SIZE:,} rows."
+                )
+            else:
+                file_bytes = uploaded_file.getvalue()
+                file_sig = hashlib.sha256(file_bytes).hexdigest()
+                preview_df = _parse_uploaded_csv(file_bytes)
             suggestion = suggest_column_mappings(preview_df, artifacts)
 
             # Initialize editable mappings once per uploaded file.
@@ -397,15 +488,39 @@ def render_live_prediction_tab(config: dict) -> None:
             )
 
             if run_clicked:
-                with st.spinner(
-                    f"Checking schema and predicting with {selected_model_label}..."
-                ):
-                    results, report, X_uploaded = _predict_uploaded_file(
-                        file_bytes,
-                        artifacts_dir,
-                        model_path,
-                        mapping_json=mapping_json,
-                    )
+                if is_large_upload:
+                    status_placeholder = st.empty()
+
+                    def _on_progress(rows_done: int, chunk_num: int) -> None:
+                        status_placeholder.info(
+                            f"Processed {rows_done:,} rows ({chunk_num} chunk(s))..."
+                        )
+
+                    with st.spinner(
+                        f"Streaming and predicting with {selected_model_label}..."
+                    ):
+                        model = _load_model(model_path)
+                        results, report, X_uploaded = predict_csv_chunked(
+                            uploaded_file,
+                            model,
+                            artifacts,
+                            chunk_size=DEFAULT_CHUNK_SIZE,
+                            column_mapping=edited_mapping,
+                            return_features=True,
+                            max_shap_rows=DEFAULT_SHAP_SAMPLE_LIMIT,
+                            progress_callback=_on_progress,
+                        )
+                    status_placeholder.empty()
+                else:
+                    with st.spinner(
+                        f"Checking schema and predicting with {selected_model_label}..."
+                    ):
+                        results, report, X_uploaded = _predict_uploaded_file(
+                            file_bytes,
+                            artifacts_dir,
+                            model_path,
+                            mapping_json=mapping_json,
+                        )
                 st.session_state["live_prediction_state"] = {
                     "run_sig": run_sig,
                     "file_name": uploaded_file.name,
@@ -693,7 +808,12 @@ def render_live_prediction_tab(config: dict) -> None:
                 )
 
         _render_live_prediction_explanation(
-            config, results, X_uploaded, artifacts
+            config,
+            results,
+            X_uploaded,
+            artifacts,
+            shap_row_numbers=report.get("shap_sample_row_numbers"),
+            shap_truncated=bool(report.get("shap_sample_truncated", False)),
         )
 
     except InvalidInputError as exc:
