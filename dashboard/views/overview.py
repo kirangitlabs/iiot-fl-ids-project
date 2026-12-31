@@ -67,6 +67,7 @@ def render_overview_tab(config: dict) -> None:
         with st.expander("Class mapping"):
             st.json(class_mapping)
 
+        st.divider()
         st.subheader("Class distribution")
         distribution_path = os.path.join(results_dir, "class_distribution.png")
         if os.path.exists(distribution_path):
@@ -82,6 +83,7 @@ def render_overview_tab(config: dict) -> None:
                 "Run experiments/run_preprocessing.py to generate it."
             )
 
+        st.divider()
         st.subheader("Model architecture (66 input features)")
         model_arch_path = os.path.join("docs", "model-architecture-66f.png")
         if os.path.exists(model_arch_path):

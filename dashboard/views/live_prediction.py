@@ -20,6 +20,7 @@ from dashboard.shared import (
     _parse_uploaded_csv,
     _predict_uploaded_file,
 )
+from dashboard.styles import render_model_bar
 from src.explainability.shap_utils import (
     explain_single_prediction,
     get_top_feature_contributions,
@@ -121,7 +122,7 @@ def _render_live_prediction_explanation(
     """
     st.divider()
     st.subheader("Why did the model make this prediction?")
-    st.caption(f"**Model:** {model_label}")
+    render_model_bar(model_label)
 
     background_path = os.path.join(
         config["paths"]["artifacts_dir"], "shap_background.npy"
@@ -570,6 +571,7 @@ def render_live_prediction_tab(config: dict) -> None:
 
         schema_report = report.get("schema_report")
         if schema_report is not None:
+            st.divider()
             st.subheader("2. Column compatibility & data checks")
             match_level = schema_report.get("match_level", "Unknown")
             if match_level == "Full":
@@ -695,8 +697,9 @@ def render_live_prediction_tab(config: dict) -> None:
                 st.error(report.get("blocked_reason") or "No valid rows remained.")
             return
 
+        st.divider()
         st.subheader("3. Summary")
-        st.caption(f"**Model:** {active_model_label}")
+        render_model_bar(active_model_label)
         attack_count = int((results["status"] == "Attack").sum())
         normal_count = int((results["status"] == "Normal").sum())
 
@@ -762,8 +765,9 @@ def render_live_prediction_tab(config: dict) -> None:
 
         incident_report = report.get("incident_report")
         if incident_report is not None:
+            st.divider()
             st.subheader("4. Incident Report (Predicted Attacks)")
-            st.caption(f"**Model:** {active_model_label}")
+            render_model_bar(active_model_label)
             if incident_report.get("unreliable"):
                 st.warning(
                     "This incident report is marked **unreliable** because the "

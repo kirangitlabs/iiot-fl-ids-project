@@ -77,7 +77,9 @@ def render_analyst_chat(
     with header_cols[0]:
         st.caption("Ask a follow-up question about this incident summary.")
     with header_cols[1]:
-        if history and st.button("Clear chat", key="analyst_chat_clear"):
+        if history and st.button(
+            "Clear chat", key="analyst_chat_clear", use_container_width=True
+        ):
             st.session_state[_HISTORY_KEY] = []
             history = []
 
@@ -85,7 +87,11 @@ def render_analyst_chat(
     prompt_cols = st.columns(len(_SUGGESTED_QUESTIONS))
     for idx, suggestion in enumerate(_SUGGESTED_QUESTIONS):
         with prompt_cols[idx]:
-            if st.button(suggestion, key=f"analyst_suggestion_{idx}"):
+            if st.button(
+                suggestion,
+                key=f"analyst_suggestion_{idx}",
+                use_container_width=True,
+            ):
                 selected_prompt = suggestion
 
     for msg in history:

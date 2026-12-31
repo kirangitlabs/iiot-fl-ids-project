@@ -15,6 +15,7 @@ from dashboard.shared import (
     _load_single_sample,
     _score_single_sample,
 )
+from dashboard.styles import render_model_bar
 from src.explainability.shap_utils import explain_single_prediction
 from src.utils.model_io import CheckpointLoadError
 
@@ -75,6 +76,11 @@ def render_explainability_tab(config: dict) -> None:
         )
 
         processed_row_index = int(raw_row.index[0])
+        render_model_bar(
+            DEFAULT_V2_MODEL_LABEL,
+            f"Local explanation for test split position #{sample_index} "
+            f"(processed row index {processed_row_index:,})",
+        )
         st.caption(
             f"**Model (local explanation):** {DEFAULT_V2_MODEL_LABEL} | "
             f"Explaining test split position #{sample_index} "
@@ -108,6 +114,7 @@ def render_explainability_tab(config: dict) -> None:
             horizontal=True,
         )
 
+        st.divider()
         summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
         st.subheader(
             "Global SHAP plots (generated from the Centralized CNN-GRU model)"

@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import streamlit as st
 
 from dashboard.shared import (
+    DEFAULT_V2_MODEL_LABEL,
     DEFAULT_V2_MODEL_PATH,
     MAX_UPLOAD_BYTES,
     _build_explainer,
@@ -59,6 +60,12 @@ from dashboard.shared import (
     _scaler_is_available,
     _score_single_sample,
 )
+from dashboard.styles import (
+    apply_dashboard_styles,
+    render_app_subtitle,
+    render_sidebar_footer,
+    render_sidebar_header,
+)
 from dashboard.views.comparison import render_comparison_tab
 from dashboard.views.explainability import render_explainability_tab
 from dashboard.views.explorer import render_explorer_tab
@@ -78,6 +85,8 @@ def main() -> None:
         layout="wide",
     )
 
+    apply_dashboard_styles()
+
     # Load configuration AFTER set_page_config()
     config = dict(_load_config())
     # Point dashboard strictly to the leak-fixed 66-feature v2 outputs.
@@ -91,6 +100,14 @@ def main() -> None:
     }
 
     st.title(config["dashboard"]["title"])
+    render_app_subtitle(
+        "Simulated federated learning intrusion detection on Edge-IIoTset (66-feature v2 pipeline)"
+    )
+
+    render_sidebar_header(
+        "SecureNet-IIoT",
+        "Federated IDS Monitor",
+    )
 
     section = st.sidebar.radio(
         "Navigation",
@@ -103,6 +120,8 @@ def main() -> None:
         ],
         key="active_section",
     )
+
+    render_sidebar_footer(DEFAULT_V2_MODEL_LABEL)
 
     if section == "Project Overview":
         render_overview_tab(config)
