@@ -70,7 +70,8 @@ _SYSTEM_INSTRUCTION = (
     "timestamps, hosts, or raw packet rows.\n"
     "2. Remind the user when predictions are marked unreliable (for example, partial schema match) "
     "and treat predicted classes as model outputs to verify, not confirmed compromises.\n"
-    "3. Keep responses plain English, structured, and actionable without emojis."
+    "3. Keep responses plain English, structured, and actionable without emojis.\n"
+    "4. The model detects, code summarises, and the AI only explains. Nothing blocks traffic."
 )
 
 

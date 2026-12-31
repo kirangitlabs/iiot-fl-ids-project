@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from dashboard.shared import (
+    DEFAULT_V2_MODEL_LABEL,
     DEFAULT_V2_MODEL_PATH,
     _load_artifacts,
     _load_dataset_preview,
@@ -119,6 +120,7 @@ def render_explorer_tab(config: dict) -> None:
         reverse_mapping = _reverse_class_mapping(class_mapping)
 
         st.subheader("Prediction")
+        st.caption(f"**Model:** {DEFAULT_V2_MODEL_LABEL}")
         prediction_row = st.columns(3)
         prediction_row[0].metric("Predicted class", predicted_class_name)
         prediction_row[1].metric("True class", true_class_name)

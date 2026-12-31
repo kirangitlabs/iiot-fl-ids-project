@@ -39,6 +39,9 @@ def render_overview_tab(config: dict) -> None:
         models_dir = config["paths"]["models_dir"]
 
         st.write(_PROJECT_DESCRIPTION)
+        st.info(
+            "The model detects, code summarises, and the AI only explains. Nothing blocks traffic."
+        )
 
         _, feature_columns, _, class_mapping = _load_artifacts(artifacts_dir)
         num_training_samples, num_test_samples = _load_split_sizes(

@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from dashboard.shared import (
+    DEFAULT_V2_MODEL_LABEL,
     DEFAULT_V2_MODEL_PATH,
     _build_explainer,
     _load_artifacts,
@@ -75,6 +76,7 @@ def render_explainability_tab(config: dict) -> None:
 
         processed_row_index = int(raw_row.index[0])
         st.caption(
+            f"**Model (local explanation):** {DEFAULT_V2_MODEL_LABEL} | "
             f"Explaining test split position #{sample_index} "
             f"(processed row index {processed_row_index:,}) — the sample "
             f"selected on the Dataset & Model Explorer tab."
@@ -107,9 +109,20 @@ def render_explainability_tab(config: dict) -> None:
         )
 
         summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
-        st.subheader("Global explanation")
+        st.subheader(
+            "Global SHAP plots (generated from the Centralized CNN-GRU model)"
+        )
+        st.caption(
+            "These pre-generated global SHAP plots were computed from the "
+            "Centralized CNN-GRU model, whereas the single-sample explanation "
+            f"above uses {DEFAULT_V2_MODEL_LABEL}."
+        )
         if os.path.exists(summary_path):
-            st.image(summary_path, caption="SHAP summary plot", use_column_width=True)
+            st.image(
+                summary_path,
+                caption="Global SHAP summary plot (generated from the Centralized CNN-GRU model)",
+                use_column_width=True,
+            )
         else:
             st.warning(
                 f"Global SHAP summary plot not found at '{summary_path}'. "

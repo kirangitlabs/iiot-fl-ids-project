@@ -9,7 +9,9 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from dashboard.components.analyst_chat import render_analyst_chat
 from dashboard.shared import (
+    DEFAULT_V2_MODEL_LABEL,
     DEFAULT_V2_MODEL_PATH,
     MAX_UPLOAD_BYTES,
     _build_explainer,
@@ -79,6 +81,8 @@ def _render_live_prediction_explanation(
     artifacts: dict,
     shap_row_numbers: list = None,
     shap_truncated: bool = False,
+    model_path: str = DEFAULT_V2_MODEL_PATH,
+    model_label: str = DEFAULT_V2_MODEL_LABEL,
 ) -> None:
     """Render "Why did the model make this prediction?" for one uploaded row.
 
@@ -109,17 +113,19 @@ def _render_live_prediction_explanation(
             ``X_uploaded`` when only a bounded sample was kept for SHAP.
         shap_truncated: True when only a leading sample of rows is available
             for SHAP explanations.
+        model_path: Path to the model checkpoint used for predictions.
+        model_label: Human-readable name of the model used for predictions.
 
     Returns:
         None
     """
     st.divider()
     st.subheader("Why did the model make this prediction?")
+    st.caption(f"**Model:** {model_label}")
 
     background_path = os.path.join(
         config["paths"]["artifacts_dir"], "shap_background.npy"
     )
-    model_path = DEFAULT_V2_MODEL_PATH
 
     if not os.path.exists(background_path):
         st.warning(
@@ -289,6 +295,9 @@ def render_live_prediction_tab(config: dict) -> None:
             "and the selected model; missing required columns default to `0`, "
             "and extra/new columns are ignored and listed below."
         )
+        st.info(
+            "The model detects, code summarises, and the AI only explains. Nothing blocks traffic."
+        )
 
         summary_row = st.columns(3)
         summary_row[0].metric("Required columns", len(expected_columns))
@@ -308,11 +317,9 @@ def render_live_prediction_tab(config: dict) -> None:
             )
 
         model_options = {
+            DEFAULT_V2_MODEL_LABEL: DEFAULT_V2_MODEL_PATH,
             "Centralized CNN-GRU": os.path.join(
                 "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
-            ),
-            "Federated CNN-GRU (FedAvg 4c×20r)": os.path.join(
-                "outputs", "results_v2", "federated_20r_sqrt", "federated_cnn_gru_sqrt_best_v2.h5"
             ),
         }
         selected_model_label = st.selectbox(
@@ -339,6 +346,8 @@ def render_live_prediction_tab(config: dict) -> None:
         results = None
         report = None
         X_uploaded = None
+        active_model_label = selected_model_label
+        active_model_path = model_path
 
         if uploaded_file is not None:
             file_size = getattr(uploaded_file, "size", None)
@@ -525,6 +534,7 @@ def render_live_prediction_tab(config: dict) -> None:
                     "run_sig": run_sig,
                     "file_name": uploaded_file.name,
                     "model_label": selected_model_label,
+                    "model_path": model_path,
                     "results": results,
                     "report": report,
                     "X_uploaded": X_uploaded,
@@ -533,6 +543,10 @@ def render_live_prediction_tab(config: dict) -> None:
                 results = existing_state["results"]
                 report = existing_state["report"]
                 X_uploaded = existing_state["X_uploaded"]
+                active_model_label = existing_state.get(
+                    "model_label", selected_model_label
+                )
+                active_model_path = existing_state.get("model_path", model_path)
             else:
                 st.info(
                     "Review the mappings above and click **Run Prediction** to continue."
@@ -544,9 +558,11 @@ def render_live_prediction_tab(config: dict) -> None:
             results = saved["results"]
             report = saved["report"]
             X_uploaded = saved["X_uploaded"]
+            active_model_label = saved.get("model_label", DEFAULT_V2_MODEL_LABEL)
+            active_model_path = saved.get("model_path", DEFAULT_V2_MODEL_PATH)
             st.caption(
                 f"Showing last run: `{saved['file_name']}` "
-                f"(model: {saved['model_label']})"
+                f"(model: {active_model_label})"
             )
         else:
             st.info("Upload a CSV file to review column mappings and run predictions.")
@@ -680,6 +696,7 @@ def render_live_prediction_tab(config: dict) -> None:
             return
 
         st.subheader("3. Summary")
+        st.caption(f"**Model:** {active_model_label}")
         attack_count = int((results["status"] == "Attack").sum())
         normal_count = int((results["status"] == "Normal").sum())
 
@@ -746,6 +763,7 @@ def render_live_prediction_tab(config: dict) -> None:
         incident_report = report.get("incident_report")
         if incident_report is not None:
             st.subheader("4. Incident Report (Predicted Attacks)")
+            st.caption(f"**Model:** {active_model_label}")
             if incident_report.get("unreliable"):
                 st.warning(
                     "This incident report is marked **unreliable** because the "
@@ -792,20 +810,25 @@ def render_live_prediction_tab(config: dict) -> None:
                 dl_md, dl_csv = st.columns(2)
                 dl_md.download_button(
                     "Download Incident Report (Markdown)",
-                    data=format_incident_report_markdown(incident_report).encode(
-                        "utf-8"
-                    ),
+                    data=format_incident_report_markdown(
+                        incident_report, model_name=active_model_label
+                    ).encode("utf-8"),
                     file_name="incident_report.md",
                     mime="text/markdown",
                 )
                 dl_csv.download_button(
                     "Download Incident Report (CSV)",
-                    data=incident_report_to_csv_df(incident_report)
+                    data=incident_report_to_csv_df(
+                        incident_report, model_name=active_model_label
+                    )
                     .to_csv(index=False)
                     .encode("utf-8"),
                     file_name="incident_report.csv",
                     mime="text/csv",
                 )
+
+            st.divider()
+            render_analyst_chat(incident_report, schema_report=schema_report)
 
         _render_live_prediction_explanation(
             config,
@@ -814,6 +837,8 @@ def render_live_prediction_tab(config: dict) -> None:
             artifacts,
             shap_row_numbers=report.get("shap_sample_row_numbers"),
             shap_truncated=bool(report.get("shap_sample_truncated", False)),
+            model_path=active_model_path,
+            model_label=active_model_label,
         )
 
     except InvalidInputError as exc:

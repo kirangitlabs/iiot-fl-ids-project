@@ -1396,45 +1396,58 @@ def build_incident_report(
     }
 
 
-def incident_report_to_csv_df(incident_report: dict) -> pd.DataFrame:
+def incident_report_to_csv_df(
+    incident_report: dict, model_name: str = None
+) -> pd.DataFrame:
     """Convert an incident report dict into a flat DataFrame for CSV download."""
     rows = []
+    effective_model = model_name or incident_report.get("model_name")
     status_note = (
         "Unreliable (partial column match)"
         if incident_report.get("unreliable")
         else "Match level: " + str(incident_report.get("match_level", "Unknown"))
     )
     for e in incident_report.get("entries", []):
-        rows.append(
-            {
-                "predicted_attack": e["predicted_attack"],
-                "severity": e["severity"],
-                "row_count": e["row_count"],
-                "share_of_predicted_attacks_pct": round(
-                    e["share_of_attacks"] * 100.0, 2
-                ),
-                "avg_confidence": round(e["avg_confidence"], 4),
-                "top_source_ips": e["top_source_ips"],
-                "top_target_ips": e["top_target_ips"],
-                "first_seen": e["first_seen"],
-                "last_seen": e["last_seen"],
-                "meaning": e["meaning"],
-                "precautions": " | ".join(e["precautions"]),
-                "report_reliability": status_note,
-            }
-        )
+        row = {
+            "predicted_attack": e["predicted_attack"],
+            "severity": e["severity"],
+            "row_count": e["row_count"],
+            "share_of_predicted_attacks_pct": round(
+                e["share_of_attacks"] * 100.0, 2
+            ),
+            "avg_confidence": round(e["avg_confidence"], 4),
+            "top_source_ips": e["top_source_ips"],
+            "top_target_ips": e["top_target_ips"],
+            "first_seen": e["first_seen"],
+            "last_seen": e["last_seen"],
+            "meaning": e["meaning"],
+            "precautions": " | ".join(e["precautions"]),
+            "report_reliability": status_note,
+        }
+        if effective_model:
+            row["model_name"] = str(effective_model)
+        rows.append(row)
     return pd.DataFrame(rows)
 
 
-def format_incident_report_markdown(incident_report: dict) -> str:
+def format_incident_report_markdown(
+    incident_report: dict, model_name: str = None
+) -> str:
     """Render an incident report dict as clean Markdown for download."""
+    effective_model = model_name or incident_report.get("model_name")
     lines = [
         "# Incident Report (Predicted Attacks)",
         "",
-        f"- **Match level:** {incident_report.get('match_level', 'Unknown')}",
-        f"- **Total predicted rows:** {incident_report.get('total_predicted_rows', 0):,}",
-        f"- **Total predicted attacks:** {incident_report.get('total_predicted_attacks', 0):,}",
     ]
+    if effective_model:
+        lines.append(f"- **Model:** {effective_model}")
+    lines.extend(
+        [
+            f"- **Match level:** {incident_report.get('match_level', 'Unknown')}",
+            f"- **Total predicted rows:** {incident_report.get('total_predicted_rows', 0):,}",
+            f"- **Total predicted attacks:** {incident_report.get('total_predicted_attacks', 0):,}",
+        ]
+    )
     if incident_report.get("unreliable"):
         lines.extend(
             [

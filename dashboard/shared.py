@@ -34,8 +34,12 @@ MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 # Cached loaders — every path is built from config["paths"] via os.path.join
 # ---------------------------------------------------------------------------
 
+DEFAULT_V2_MODEL_LABEL = "Federated CNN-GRU (FedAvg 4c×20r)"
 DEFAULT_V2_MODEL_PATH = os.path.join(
-    "outputs", "results_v2", "centralized_sqrt", "centralized_cnn_gru_sqrt_best_v2.h5"
+    "outputs",
+    "results_v2",
+    "federated_20r_sqrt",
+    "federated_cnn_gru_sqrt_best_v2.h5",
 )
 
 
