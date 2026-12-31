@@ -990,7 +990,9 @@ def _predict_uploaded_file(
 
     # The same entry point the non-cached path used — no second prediction
     # implementation.
-    return predict_dataframe(frame, model, artifacts, return_features=True)
+    return predict_dataframe(
+        frame, model, artifacts, return_features=True, use_adapter=True
+    )
 
 
 def _render_live_prediction_explanation(
@@ -1180,9 +1182,10 @@ def render_live_prediction_tab(config: dict) -> None:
         expected_columns = get_expected_input_columns(artifacts)
 
         st.write(
-            "Upload a network-traffic CSV in the raw Edge-IIoTset column "
-            "format. Each row is passed through the project's existing "
-            "preprocessing artifacts and the selected model."
+            "Upload any network-traffic CSV. Matching columns (and common "
+            "aliases) are passed through the project's preprocessing artifacts "
+            "and the selected model; missing required columns default to `0`, "
+            "and extra/new columns are ignored and listed below."
         )
 
         summary_row = st.columns(3)
@@ -1256,6 +1259,73 @@ def render_live_prediction_tab(config: dict) -> None:
             st.info("Upload a CSV file to generate predictions.")
             return
 
+        schema_report = report.get("schema_report")
+        if schema_report is not None:
+            st.subheader("Column compatibility")
+            compat_row = st.columns(3)
+            compat_row[0].metric(
+                "Matched (Used)",
+                f"{schema_report['num_matched']} / {schema_report['num_expected']}",
+            )
+            compat_row[1].metric(
+                "Missing (Filled with 0)",
+                f"{schema_report['num_missing']}",
+            )
+            compat_row[2].metric(
+                "New / Extra (Ignored)",
+                f"{schema_report['num_extra']}",
+            )
+
+            if schema_report["low_match_warning"]:
+                pct = schema_report["match_ratio"] * 100.0
+                st.warning(
+                    f"Low column match ({pct:.0f}% of required columns found). "
+                    "Predictions may be unreliable because this model was "
+                    "trained on Edge-IIoTset packet-level features."
+                )
+
+            if schema_report["num_sanitized_cells"] > 0:
+                st.caption(
+                    f"{schema_report['num_sanitized_cells']:,} missing, infinite, "
+                    "or non-numeric cell(s) were safely replaced with 0."
+                )
+
+            with st.expander("Column Details"):
+                mapped_aliases = schema_report.get("mapped_aliases", {})
+                inverse_aliases = {dst: src for src, dst in mapped_aliases.items()}
+                matched_lines = [
+                    f"{inverse_aliases[col]} -> {col}"
+                    if col in inverse_aliases
+                    else col
+                    for col in schema_report["matched"]
+                ]
+                missing_lines = list(schema_report["missing_filled"])
+                extra_lines = list(schema_report["extra_ignored"])
+
+                col_used, col_missing, col_extra = st.columns(3)
+                with col_used:
+                    st.markdown(f"**Used for prediction ({len(matched_lines)})**")
+                    st.code(
+                        "\n".join(matched_lines) if matched_lines else "(none)",
+                        language="text",
+                    )
+                with col_missing:
+                    st.markdown(
+                        f"**Missing — defaulted to 0 ({len(missing_lines)})**"
+                    )
+                    st.code(
+                        "\n".join(missing_lines) if missing_lines else "(none)",
+                        language="text",
+                    )
+                with col_extra:
+                    st.markdown(
+                        f"**New / Unsupported — ignored ({len(extra_lines)})**"
+                    )
+                    st.code(
+                        "\n".join(extra_lines) if extra_lines else "(none)",
+                        language="text",
+                    )
+
         st.subheader("Summary")
         attack_count = int((results["status"] == "Attack").sum())
         normal_count = int((results["status"] == "Normal").sum())
@@ -1276,7 +1346,7 @@ def render_live_prediction_tab(config: dict) -> None:
                 f"{preview}{suffix}"
             )
 
-        if report["ignored_columns"]:
+        if schema_report is None and report["ignored_columns"]:
             st.caption(
                 f"{len(report['ignored_columns'])} uploaded column(s) were not "
                 f"model inputs and were ignored."
