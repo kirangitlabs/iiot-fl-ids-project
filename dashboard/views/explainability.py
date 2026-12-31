@@ -1,0 +1,132 @@
+"""Tab 4: SHAP explanation for the selected sample."""
+
+import os
+
+import numpy as np
+import pandas as pd
+import streamlit as st
+
+from dashboard.shared import (
+    DEFAULT_V2_MODEL_PATH,
+    _build_explainer,
+    _load_artifacts,
+    _load_model,
+    _load_single_sample,
+    _score_single_sample,
+)
+from src.explainability.shap_utils import explain_single_prediction
+from src.utils.model_io import CheckpointLoadError
+
+
+def render_explainability_tab(config: dict) -> None:
+    """Render Tab 4: SHAP explanation for the selected sample.
+
+    Args:
+        config: The project configuration.
+
+    Returns:
+        None
+    """
+    st.header("Explainability")
+
+    try:
+        artifacts_dir = config["paths"]["artifacts_dir"]
+        models_dir = config["paths"]["models_dir"]
+        shap_plots_dir = config["paths"]["shap_plots_dir"]
+        processed_path = os.path.join(
+            config["paths"]["processed_data_dir"],
+            config["paths"]["processed_data_file"],
+        )
+
+        model_path = DEFAULT_V2_MODEL_PATH
+        background_path = os.path.join(artifacts_dir, "shap_background.npy")
+
+        # Always built from the persisted background array — the dashboard
+        # never re-samples a background set (SDS §14.10 / §18 / §22).
+        explainer = _build_explainer(model_path, background_path)
+        model = _load_model(model_path)
+
+        test_indices, feature_columns, _, class_mapping = _load_artifacts(
+            artifacts_dir
+        )
+        num_test_samples = int(len(np.asarray(test_indices)))
+
+        # The selector on Tab 2 writes a position within the full test split.
+        # It is resolved through test_indices.pkl by _load_single_sample, so
+        # position 1000 is the 1000th held-out row — never clamped to the last
+        # row of a truncated 500-sample tensor.
+        sample_index = int(st.session_state.get("sample_index", 0))
+        if sample_index < 0 or sample_index >= num_test_samples:
+            raise IndexError(
+                f"Test row position {sample_index} is outside the test split "
+                f"(0..{num_test_samples - 1})."
+            )
+
+        # The exact same prepared tensor Tab 2 scored: same helper, same
+        # arguments, cached on the position.
+        X_sample, true_class_name, raw_row = _load_single_sample(
+            processed_path, artifacts_dir, sample_index
+        )
+
+        # Shared scoring helper: same convention as the Explorer tab.
+        predicted_index, predicted_class_name, probabilities = (
+            _score_single_sample(model, X_sample, class_mapping)
+        )
+
+        processed_row_index = int(raw_row.index[0])
+        st.caption(
+            f"Explaining test split position #{sample_index} "
+            f"(processed row index {processed_row_index:,}) — the sample "
+            f"selected on the Dataset & Model Explorer tab."
+        )
+
+        detail_row = st.columns(4)
+        detail_row[0].metric("Test split position", f"{sample_index:,}")
+        detail_row[1].metric("Predicted class", predicted_class_name)
+        detail_row[2].metric("True class", true_class_name)
+        detail_row[3].metric(
+            "Confidence", f"{float(probabilities[predicted_index]):.4f}"
+        )
+
+        shap_values = explain_single_prediction(model, explainer, X_sample)
+
+        # Mean absolute contribution across classes for this one sample.
+        contributions = np.mean(
+            [np.abs(np.asarray(sv)[0]) for sv in shap_values], axis=0
+        )
+        top_n = min(20, len(contributions))
+        order = np.argsort(contributions)[::-1][:top_n]
+
+        st.subheader(f"Top {top_n} contributing features for this prediction")
+        st.bar_chart(
+            pd.DataFrame(
+                {"mean |SHAP value|": contributions[order]},
+                index=[feature_columns[i] for i in order],
+            ),
+            horizontal=True,
+        )
+
+        summary_path = os.path.join(shap_plots_dir, "shap_summary_plot.png")
+        st.subheader("Global explanation")
+        if os.path.exists(summary_path):
+            st.image(summary_path, caption="SHAP summary plot", use_column_width=True)
+        else:
+            st.warning(
+                f"Global SHAP summary plot not found at '{summary_path}'. "
+                "Run experiments/run_explainability.py to generate it."
+            )
+
+    except CheckpointLoadError as exc:
+        st.error(f"Model checkpoint could not be loaded: {exc}")
+    except FileNotFoundError as exc:
+        # A missing model is a different remedy from missing SHAP artifacts;
+        # the loader's model messages name the training script to run.
+        if "model" in str(exc).lower():
+            st.error(str(exc))
+        else:
+            st.error(
+                "SHAP artifacts not found. "
+                "Run experiments/run_explainability.py first."
+            )
+    except Exception as exc:  # pragma: no cover - defensive UI guard
+        st.error(f"Explainability tab could not render: {exc}")

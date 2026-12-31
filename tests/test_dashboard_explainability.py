@@ -130,7 +130,7 @@ class TestExplainabilitySampleSelection:
         the Parquet read cost once per position.
         """
         monkeypatch.setattr(
-            "dashboard.app.read_processed",
+            "dashboard.shared.read_processed",
             lambda _path: persisted["frame"],
         )
 
@@ -213,7 +213,7 @@ class TestExplainabilitySampleSelection:
         # test.
         _load_processed_frame.clear()
         _load_single_sample_cached.clear()
-        monkeypatch.setattr("dashboard.app.read_processed", _counting_read)
+        monkeypatch.setattr("dashboard.shared.read_processed", _counting_read)
 
         X_1000, _, raw_1000 = _load_single_sample(
             PROCESSED_PATH, ARTIFACTS_DIR, 1000
