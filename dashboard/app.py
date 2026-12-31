@@ -53,6 +53,7 @@ from src.inference.predict import (
     load_inference_model,
     predict_dataframe,
     resolve_federated_model_path,
+    suggest_column_mappings,
 )
 from src.utils.model_io import CheckpointLoadError
 
@@ -937,35 +938,8 @@ def _load_inference_bundle(artifacts_dir: str) -> dict:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
-def _predict_uploaded_file(
-    file_bytes: bytes,
-    artifacts_dir: str,
-    model_path: str,
-) -> tuple:
-    """Predict an uploaded CSV once, cached on the file's own bytes.
-
-    Purpose:
-        Selecting a row to explain triggers a Streamlit rerun, which would
-        otherwise re-predict the entire uploaded file on every click. Keying
-        the cache on the raw bytes means re-uploading the same file is free and
-        uploading a different one is correctly recomputed.
-
-        The prepared tensor is returned alongside the results so the SHAP step
-        explains *the exact array the model scored*, rather than recomputing a
-        second one that could silently differ.
-
-    Args:
-        file_bytes: The uploaded file's raw content, used as the cache key.
-        artifacts_dir: ``config["paths"]["artifacts_dir"]``.
-        model_path: Path to the persisted federated global model.
-
-    Returns:
-        tuple: ``(results, report, X)`` from ``predict_dataframe``.
-
-    Raises:
-        InvalidInputError: If the upload cannot be mapped onto the model input.
-        FileNotFoundError: If the model or any artifact is missing.
-    """
+def _parse_uploaded_csv(file_bytes: bytes) -> pd.DataFrame:
+    """Parse uploaded CSV bytes once, enforcing upload size and format checks."""
     import io
 
     if len(file_bytes) > MAX_UPLOAD_BYTES:
@@ -975,10 +949,8 @@ def _predict_uploaded_file(
             f"Split it into smaller files."
         )
 
-    artifacts = _load_inference_bundle(artifacts_dir)
-    model = _load_model(model_path)
     try:
-        frame = pd.read_csv(io.BytesIO(file_bytes), low_memory=False)
+        return pd.read_csv(io.BytesIO(file_bytes), low_memory=False)
     except pd.errors.EmptyDataError as exc:
         raise InvalidInputError(
             "The uploaded CSV file is empty (no columns or rows found)."
@@ -988,10 +960,27 @@ def _predict_uploaded_file(
             f"The uploaded file could not be parsed as a UTF-8 CSV: {exc}"
         ) from exc
 
-    # The same entry point the non-cached path used — no second prediction
-    # implementation.
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def _predict_uploaded_file(
+    file_bytes: bytes,
+    artifacts_dir: str,
+    model_path: str,
+    mapping_json: str = "",
+) -> tuple:
+    """Predict an uploaded CSV once, cached on bytes, model_path, and mapping."""
+    artifacts = _load_inference_bundle(artifacts_dir)
+    model = _load_model(model_path)
+    frame = _parse_uploaded_csv(file_bytes)
+    column_mapping = json.loads(mapping_json) if mapping_json else None
+
     return predict_dataframe(
-        frame, model, artifacts, return_features=True, use_adapter=True
+        frame,
+        model,
+        artifacts,
+        return_features=True,
+        use_adapter=True,
+        column_mapping=column_mapping,
     )
 
 
@@ -1224,6 +1213,8 @@ def render_live_prediction_tab(config: dict) -> None:
         def _on_live_upload_change() -> None:
             if st.session_state.get("live_prediction_upload") is None:
                 st.session_state.pop("live_prediction_state", None)
+                st.session_state.pop("live_mapping_file_sig", None)
+                st.session_state.pop("live_mapping_choices", None)
 
         uploaded_file = st.file_uploader(
             "Network traffic CSV",
@@ -1232,36 +1223,190 @@ def render_live_prediction_tab(config: dict) -> None:
             on_change=_on_live_upload_change,
         )
 
+        import hashlib
+
+        results = None
+        report = None
+        X_uploaded = None
+
         if uploaded_file is not None:
-            # Cached on the uploaded bytes + model_path, so switching model or
-            # row updates only what changed.
-            with st.spinner(f"Predicting uploaded rows with {selected_model_label}..."):
-                results, report, X_uploaded = _predict_uploaded_file(
-                    uploaded_file.getvalue(), artifacts_dir, model_path
+            file_bytes = uploaded_file.getvalue()
+            file_sig = hashlib.sha256(file_bytes).hexdigest()
+            preview_df = _parse_uploaded_csv(file_bytes)
+            suggestion = suggest_column_mappings(preview_df, artifacts)
+
+            # Initialize editable mappings once per uploaded file.
+            if st.session_state.get("live_mapping_file_sig") != file_sig:
+                st.session_state["live_mapping_file_sig"] = file_sig
+                st.session_state["live_mapping_choices"] = dict(
+                    suggestion["mappings"]
                 )
-            st.session_state["live_prediction_state"] = {
-                "file_name": uploaded_file.name,
-                "model_label": selected_model_label,
-                "results": results,
-                "report": report,
-                "X_uploaded": X_uploaded,
+                st.session_state.pop("live_prediction_state", None)
+
+            st.subheader("1. Review column mappings")
+            st.caption(
+                "Review the suggested mappings before predicting. Change a target "
+                "column or choose `(ignore)` to remove it. Two source columns "
+                "cannot map to the same target. Label columns (`Attack_type`, "
+                "`Attack_label`) and completely empty columns are never used as "
+                "model inputs."
+            )
+
+            if suggestion["protected_columns"]:
+                st.info(
+                    "Label column(s) kept out of model inputs: "
+                    + ", ".join(f"`{c}`" for c in suggestion["protected_columns"])
+                )
+            if suggestion["empty_columns"]:
+                st.caption(
+                    "Completely empty column(s) excluded from matching: "
+                    + ", ".join(f"`{c}`" for c in suggestion["empty_columns"])
+                )
+
+            target_options = ["(ignore)"] + list(expected_columns)
+            saved_choices = dict(st.session_state.get("live_mapping_choices", {}))
+            mappable_cols = [
+                c
+                for c in preview_df.columns
+                if c not in set(suggestion["protected_columns"])
+                and c not in set(suggestion["empty_columns"])
+            ]
+
+            edited_mapping = {}
+            with st.expander(
+                f"Edit suggested mappings ({len(saved_choices)} mapped)",
+                expanded=bool(
+                    suggestion["risky_mappings"] or suggestion["protocol_warnings"]
+                ),
+            ):
+                for src in mappable_cols:
+                    default_target = saved_choices.get(src, "(ignore)")
+                    default_idx = (
+                        target_options.index(default_target)
+                        if default_target in target_options
+                        else 0
+                    )
+                    col_src, col_dst = st.columns([2, 3])
+                    col_src.markdown(f"`{src}`")
+                    choice = col_dst.selectbox(
+                        f"Map {src}",
+                        target_options,
+                        index=default_idx,
+                        key=f"map_{file_sig[:8]}_{src}",
+                        label_visibility="collapsed",
+                    )
+                    if choice != "(ignore)":
+                        edited_mapping[src] = choice
+
+            # Persist latest edited mapping.
+            st.session_state["live_mapping_choices"] = dict(edited_mapping)
+
+            # Check for duplicate targets in real time.
+            seen_targets = {}
+            duplicate_msgs = []
+            for src, dst in edited_mapping.items():
+                if dst in seen_targets:
+                    duplicate_msgs.append(
+                        f"`{seen_targets[dst]}` and `{src}` are both mapped to `{dst}`"
+                    )
+                else:
+                    seen_targets[dst] = src
+
+            if duplicate_msgs:
+                st.error(
+                    "Duplicate target mapping(s) not allowed: "
+                    + "; ".join(duplicate_msgs)
+                )
+
+            # Show risky mapping & protocol hints inside the review step.
+            active_aliases = {
+                s: d for s, d in edited_mapping.items() if s != d
             }
+            for item in suggestion["risky_mappings"]:
+                if (
+                    item["source"] in edited_mapping
+                    and edited_mapping[item["source"]] == item["target"]
+                ):
+                    st.warning(f"Risky mapping: {item['reason']}")
+            for msg in suggestion["protocol_warnings"]:
+                st.warning(f"Protocol check: {msg}")
+
+            mapping_json = json.dumps(edited_mapping, sort_keys=True)
+            run_sig = (file_sig, model_path, mapping_json)
+
+            # Clear stale results if file, model, or mapping changed.
+            existing_state = st.session_state.get("live_prediction_state")
+            if existing_state is not None and existing_state.get("run_sig") != run_sig:
+                st.session_state.pop("live_prediction_state", None)
+                existing_state = None
+
+            run_clicked = st.button(
+                f"Run Prediction ({selected_model_label})",
+                type="primary",
+                disabled=bool(duplicate_msgs),
+            )
+
+            if run_clicked:
+                with st.spinner(
+                    f"Checking schema and predicting with {selected_model_label}..."
+                ):
+                    results, report, X_uploaded = _predict_uploaded_file(
+                        file_bytes,
+                        artifacts_dir,
+                        model_path,
+                        mapping_json=mapping_json,
+                    )
+                st.session_state["live_prediction_state"] = {
+                    "run_sig": run_sig,
+                    "file_name": uploaded_file.name,
+                    "model_label": selected_model_label,
+                    "results": results,
+                    "report": report,
+                    "X_uploaded": X_uploaded,
+                }
+            elif existing_state is not None:
+                results = existing_state["results"]
+                report = existing_state["report"]
+                X_uploaded = existing_state["X_uploaded"]
+            else:
+                st.info(
+                    "Review the mappings above and click **Run Prediction** to continue."
+                )
+                return
+
         elif "live_prediction_state" in st.session_state:
             saved = st.session_state["live_prediction_state"]
             results = saved["results"]
             report = saved["report"]
             X_uploaded = saved["X_uploaded"]
             st.caption(
-                f"Showing last uploaded file: `{saved['file_name']}` "
+                f"Showing last run: `{saved['file_name']}` "
                 f"(model: {saved['model_label']})"
             )
         else:
-            st.info("Upload a CSV file to generate predictions.")
+            st.info("Upload a CSV file to review column mappings and run predictions.")
             return
 
         schema_report = report.get("schema_report")
         if schema_report is not None:
-            st.subheader("Column compatibility")
+            st.subheader("2. Column compatibility & data checks")
+            match_level = schema_report.get("match_level", "Unknown")
+            if match_level == "Full":
+                st.success(
+                    "Match level: **Full** — all required columns matched. "
+                    "Note: matching all columns does **not** guarantee that "
+                    "predictions are correct."
+                )
+            elif match_level == "Blocked":
+                st.error(
+                    f"Match level: **Blocked** — {report.get('blocked_reason') or 'Below 50% required columns matched.'}"
+                )
+            else:
+                st.warning(
+                    f"Match level: **{match_level}** — missing columns were "
+                    "filled with `0`."
+                )
+
             compat_row = st.columns(3)
             compat_row[0].metric(
                 "Matched (Used)",
@@ -1276,18 +1421,55 @@ def render_live_prediction_tab(config: dict) -> None:
                 f"{schema_report['num_extra']}",
             )
 
-            if schema_report["low_match_warning"]:
-                pct = schema_report["match_ratio"] * 100.0
+            for item in schema_report.get("risky_mappings", []):
+                st.warning(f"Risky mapping: {item['reason']}")
+            for msg in schema_report.get("protocol_warnings", []):
+                st.warning(f"Protocol mismatch: {msg}")
+            for ow in schema_report.get("out_of_range_warnings", []):
+                pct = ow["out_of_range_ratio"] * 100.0
                 st.warning(
-                    f"Low column match ({pct:.0f}% of required columns found). "
-                    "Predictions may be unreliable because this model was "
-                    "trained on Edge-IIoTset packet-level features."
+                    f"Range warning for `{ow['column']}`: "
+                    f"{ow['out_of_range_count']:,} / {ow['total_finite']:,} "
+                    f"({pct:.1f}%) value(s) fall far outside training range "
+                    f"[{ow['train_min']:.4g}, {ow['train_max']:.4g}] "
+                    f"(seen [{ow['min_seen']:.4g}, {ow['max_seen']:.4g}])."
                 )
 
-            if schema_report["num_sanitized_cells"] > 0:
+            if schema_report.get("empty_columns_excluded"):
                 st.caption(
-                    f"{schema_report['num_sanitized_cells']:,} missing, infinite, "
-                    "or non-numeric cell(s) were safely replaced with 0."
+                    "Completely empty column(s) excluded from matched: "
+                    + ", ".join(
+                        f"`{c}`" for c in schema_report["empty_columns_excluded"]
+                    )
+                )
+
+            bad_per_col = schema_report.get("bad_values_per_column", {})
+            if bad_per_col:
+                with st.expander(
+                    f"Bad-value counts per column ({sum(bad_per_col.values()):,} bad cells)"
+                ):
+                    st.code(
+                        "\n".join(
+                            f"{col}: {cnt:,}" for col, cnt in bad_per_col.items()
+                        ),
+                        language="text",
+                    )
+
+            if report.get("invalid_row_numbers"):
+                skipped = report["invalid_row_numbers"]
+                preview = ", ".join(str(number) for number in skipped[:20])
+                suffix = "" if len(skipped) <= 20 else ", ..."
+                st.warning(
+                    f"{len(skipped):,} row(s) skipped (>50% of matched numeric "
+                    f"values were blank, infinite, or non-numeric). "
+                    f"Original row number(s): {preview}{suffix}"
+                )
+
+            if schema_report.get("num_sanitized_cells", 0) > 0:
+                st.caption(
+                    f"{schema_report['num_rows_with_sanitized_values']:,} predicted "
+                    f"row(s) had {schema_report['num_sanitized_cells']:,} bad numeric "
+                    "value(s) replaced with 0."
                 )
 
             with st.expander("Column Details"):
@@ -1326,7 +1508,13 @@ def render_live_prediction_tab(config: dict) -> None:
                         language="text",
                     )
 
-        st.subheader("Summary")
+        # If blocked (low match or no valid rows), stop cleanly after showing report.
+        if report.get("blocked"):
+            if report.get("status") == "no_valid_rows":
+                st.error(report.get("blocked_reason") or "No valid rows remained.")
+            return
+
+        st.subheader("3. Summary")
         attack_count = int((results["status"] == "Attack").sum())
         normal_count = int((results["status"] == "Normal").sum())
 
@@ -1336,15 +1524,37 @@ def render_live_prediction_tab(config: dict) -> None:
         metrics_row[2].metric("Normal", f"{normal_count:,}")
         metrics_row[3].metric("Attack", f"{attack_count:,}")
 
-        if report["invalid_row_numbers"]:
-            skipped = report["invalid_row_numbers"]
-            preview = ", ".join(str(number) for number in skipped[:10])
-            suffix = "" if len(skipped) <= 10 else ", ..."
-            st.warning(
-                f"{len(skipped)} row(s) were skipped because a required "
-                f"numeric value was missing or unparseable. Row number(s): "
-                f"{preview}{suffix}"
+        evaluation = report.get("evaluation")
+        if evaluation is not None:
+            st.subheader("Real accuracy (from `Attack_type` — never passed to model)")
+            st.caption(
+                f"Rows skipped for bad data: {evaluation['num_skipped_bad_rows']:,} | "
+                f"Predicted rows with unknown/blank labels: "
+                f"{evaluation['num_unknown_label_rows']:,} | "
+                f"Rows evaluated: {evaluation['num_evaluated_rows']:,}"
             )
+            if evaluation["present_true_labels"]:
+                st.write(
+                    "**True classes present in file:** "
+                    + ", ".join(f"`{c}`" for c in evaluation["present_true_labels"])
+                )
+            if evaluation["unknown_labels"]:
+                st.warning(
+                    "Unknown label name(s) reported (not guessed): "
+                    + ", ".join(f"`{u}`" for u in evaluation["unknown_labels"])
+                )
+            if evaluation["num_evaluated_rows"] > 0:
+                eval_cols = st.columns(2)
+                eval_cols[0].metric(
+                    "Accuracy", f"{evaluation['accuracy'] * 100:.2f}%"
+                )
+                eval_cols[1].metric(
+                    "Macro F1 (true classes present)",
+                    f"{evaluation['macro_f1']:.4f}",
+                )
+                if evaluation["confusion_matrix"] is not None:
+                    with st.expander("Confusion matrix (rows=true, cols=predicted)"):
+                        st.table(evaluation["confusion_matrix"])
 
         if schema_report is None and report["ignored_columns"]:
             st.caption(

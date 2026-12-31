@@ -400,46 +400,385 @@ DEFAULT_COLUMN_ALIASES = {
 }
 
 
+#: Source column names that must never be mapped as model input features.
+PROTECTED_LABEL_COLUMNS = {"attack_type", "attack_label"}
+
+#: Generic alias names whose protocol is ambiguous (flagged as risky mappings).
+RISKY_GENERIC_ALIASES = {
+    "dst_port",
+    "dport",
+    "dest_port",
+    "destination_port",
+    "port",
+}
+
+#: Candidate column names that may indicate transport protocol in external CSVs.
+PROTOCOL_COLUMN_CANDIDATES = (
+    "proto",
+    "protocol",
+    "ip.proto",
+    "transport",
+    "l4_proto",
+)
+
+
+def _is_column_empty(series: pd.Series) -> bool:
+    """Return True if every cell in ``series`` is NaN, None, or whitespace."""
+    if len(series) == 0:
+        return True
+    non_null = series.dropna()
+    if len(non_null) == 0:
+        return True
+    return bool(non_null.astype(str).str.strip().eq("").all())
+
+
+def _is_udp_present(df: pd.DataFrame) -> bool:
+    """Return True if a protocol column in ``df`` contains UDP traffic."""
+    for col in df.columns:
+        norm = str(col).strip().lower()
+        if norm in PROTOCOL_COLUMN_CANDIDATES:
+            vals = df[col].dropna().astype(str).str.strip().str.lower()
+            if vals.eq("udp").any() or vals.eq("17").any() or vals.eq("17.0").any():
+                return True
+    return False
+
+
+def _inspect_mapping_risks(
+    df: pd.DataFrame,
+    mappings: dict,
+    alias_mappings: dict,
+) -> tuple:
+    """Identify risky column mappings and UDP-to-TCP protocol mismatches."""
+    risky_mappings = []
+    protocol_warnings = []
+    udp_in_file = _is_udp_present(df)
+
+    for src, dst in mappings.items():
+        src_norm = str(src).strip().lower()
+        dst_norm = str(dst).strip().lower()
+
+        if src in alias_mappings and src_norm in RISKY_GENERIC_ALIASES and dst_norm.startswith("tcp."):
+            risky_mappings.append(
+                {
+                    "source": src,
+                    "target": dst,
+                    "reason": (
+                        f"'{src}' does not specify protocol (could be UDP or TCP), "
+                        f"but is mapped to '{dst}'."
+                    ),
+                }
+            )
+            if udp_in_file:
+                protocol_warnings.append(
+                    f"UDP traffic detected in a protocol column, but '{src}' is "
+                    f"mapped to TCP column '{dst}'."
+                )
+
+        if "udp" in src_norm and dst_norm.startswith("tcp."):
+            risky_mappings.append(
+                {
+                    "source": src,
+                    "target": dst,
+                    "reason": (
+                        f"UDP source column '{src}' is mapped to TCP column '{dst}'."
+                    ),
+                }
+            )
+            protocol_warnings.append(
+                f"UDP column '{src}' is mapped to TCP column '{dst}' — "
+                "protocol mismatch."
+            )
+        elif "tcp" in src_norm and dst_norm.startswith("udp."):
+            risky_mappings.append(
+                {
+                    "source": src,
+                    "target": dst,
+                    "reason": (
+                        f"TCP source column '{src}' is mapped to UDP column '{dst}'."
+                    ),
+                }
+            )
+            protocol_warnings.append(
+                f"TCP column '{src}' is mapped to UDP column '{dst}' — "
+                "protocol mismatch."
+            )
+
+    return risky_mappings, protocol_warnings
+
+
+def suggest_column_mappings(
+    df: pd.DataFrame,
+    artifacts: dict,
+    aliases: dict = None,
+) -> dict:
+    """Suggest unique source-to-target column mappings for an uploaded CSV.
+
+    Completely empty columns and protected label columns (``Attack_type``,
+    ``Attack_label``) are never suggested as model inputs.
+    """
+    required_columns = get_expected_input_columns(artifacts)
+    required_set = set(required_columns)
+
+    alias_map = dict(DEFAULT_COLUMN_ALIASES)
+    if aliases:
+        for src, dst in aliases.items():
+            alias_map[str(src).strip().lower()] = str(dst)
+
+    source_cols = list(df.columns)
+    empty_columns = [c for c in source_cols if _is_column_empty(df[c])]
+    empty_set = set(empty_columns)
+    protected_columns = [
+        c for c in source_cols if str(c).strip().lower() in PROTECTED_LABEL_COLUMNS
+    ]
+    protected_set = set(protected_columns)
+
+    used_source_cols = set()
+    used_targets = set()
+    mappings = {}
+    alias_mappings = {}
+
+    def _can_use(col: str, target: str) -> bool:
+        return (
+            col not in used_source_cols
+            and col not in empty_set
+            and col not in protected_set
+            and target in required_set
+            and target not in used_targets
+        )
+
+    # Pass 1: exact matches.
+    for col in source_cols:
+        if _can_use(col, col):
+            mappings[col] = col
+            used_source_cols.add(col)
+            used_targets.add(col)
+
+    # Pass 2: trimmed exact matches.
+    for col in source_cols:
+        trimmed = str(col).strip()
+        if _can_use(col, trimmed):
+            mappings[col] = trimmed
+            alias_mappings[col] = trimmed
+            used_source_cols.add(col)
+            used_targets.add(trimmed)
+
+    # Pass 3: case-insensitive canonical matches.
+    lower_required = {c.lower(): c for c in required_columns}
+    for col in source_cols:
+        norm = str(col).strip().lower()
+        target = lower_required.get(norm)
+        if target and _can_use(col, target):
+            mappings[col] = target
+            alias_mappings[col] = target
+            used_source_cols.add(col)
+            used_targets.add(target)
+
+    # Pass 4: alias map matches.
+    for col in source_cols:
+        norm = str(col).strip().lower()
+        target = alias_map.get(norm)
+        if target and _can_use(col, target):
+            mappings[col] = target
+            alias_mappings[col] = target
+            used_source_cols.add(col)
+            used_targets.add(target)
+
+    risky_mappings, protocol_warnings = _inspect_mapping_risks(
+        df, mappings, alias_mappings
+    )
+    extra_columns = [c for c in source_cols if c not in used_source_cols]
+
+    return {
+        "mappings": mappings,
+        "alias_mappings": alias_mappings,
+        "risky_mappings": risky_mappings,
+        "protocol_warnings": protocol_warnings,
+        "empty_columns": empty_columns,
+        "protected_columns": protected_columns,
+        "extra_columns": extra_columns,
+    }
+
+
+def _check_scaler_ranges(
+    numeric_values_by_col: dict,
+    matched_numeric_cols: list,
+    artifacts: dict,
+    margin_ratio: float = 0.5,
+) -> list:
+    """Warn when finite values in matched numeric columns fall far outside scaler training range."""
+    scaler = artifacts.get("scaler")
+    if scaler is None:
+        return []
+    data_min = getattr(scaler, "data_min_", None)
+    data_max = getattr(scaler, "data_max_", None)
+    if data_min is None or data_max is None:
+        return []
+
+    scaler_cols = list(getattr(scaler, "feature_names_in_", artifacts["numeric_columns"]))
+    bounds = {
+        col: (float(mn), float(mx))
+        for col, mn, mx in zip(scaler_cols, data_min, data_max)
+    }
+
+    warnings = []
+    for col in matched_numeric_cols:
+        if col not in bounds or col not in numeric_values_by_col:
+            continue
+        arr = numeric_values_by_col[col]
+        finite = arr[np.isfinite(arr)]
+        if len(finite) == 0:
+            continue
+        train_min, train_max = bounds[col]
+        train_range = train_max - train_min
+        if train_range > 0:
+            low = train_min - margin_ratio * train_range
+            high = train_max + margin_ratio * train_range
+            out_mask = (finite < low) | (finite > high)
+        else:
+            out_mask = finite != train_min
+
+        out_count = int(out_mask.sum())
+        if out_count > 0:
+            warnings.append(
+                {
+                    "column": col,
+                    "out_of_range_count": out_count,
+                    "total_finite": int(len(finite)),
+                    "out_of_range_ratio": float(out_count / len(finite)),
+                    "min_seen": float(finite.min()),
+                    "max_seen": float(finite.max()),
+                    "train_min": train_min,
+                    "train_max": train_max,
+                }
+            )
+    return warnings
+
+
+def evaluate_predictions_against_labels(
+    df: pd.DataFrame,
+    results: pd.DataFrame,
+    row_numbers: np.ndarray,
+    artifacts: dict,
+    num_skipped_bad_rows: int = 0,
+) -> dict:
+    """Evaluate predicted rows against ``Attack_type`` if present in ``df``.
+
+    Only trims leading/trailing whitespace on label names (no fuzzy guessing).
+    Macro F1 is computed strictly over the true known labels present in the
+    evaluated rows.
+    """
+    from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+
+    label_col = None
+    for col in df.columns:
+        if str(col).strip().lower() == "attack_type":
+            label_col = col
+            break
+    if label_col is None:
+        return None
+
+    class_names_set = set(artifacts["class_names"])
+    idx = np.asarray(row_numbers, dtype=int) - 1
+    raw_labels = df.iloc[idx][label_col]
+
+    # Trim extra spaces only.
+    trimmed_labels = [
+        "" if pd.isna(v) else str(v).strip() for v in raw_labels.tolist()
+    ]
+    pred_labels = results["predicted_class"].tolist()
+
+    known_true = []
+    known_pred = []
+    unknown_labels = []
+    num_unknown_rows = 0
+
+    for y_t, y_p in zip(trimmed_labels, pred_labels):
+        if y_t in class_names_set:
+            known_true.append(y_t)
+            known_pred.append(y_p)
+        else:
+            num_unknown_rows += 1
+            if y_t:
+                unknown_labels.append(y_t)
+            else:
+                unknown_labels.append("<blank>")
+
+    present_true_labels = sorted(set(known_true))
+    unknown_unique = sorted(set(unknown_labels))
+
+    if len(known_true) == 0:
+        return {
+            "label_column": label_col,
+            "present_true_labels": [],
+            "unknown_labels": unknown_unique,
+            "num_unknown_label_rows": int(num_unknown_rows),
+            "num_skipped_bad_rows": int(num_skipped_bad_rows),
+            "num_evaluated_rows": 0,
+            "accuracy": None,
+            "macro_f1": None,
+            "confusion_matrix": None,
+        }
+
+    acc = float(accuracy_score(known_true, known_pred))
+    macro_f1 = float(
+        f1_score(
+            known_true,
+            known_pred,
+            labels=present_true_labels,
+            average="macro",
+            zero_division=0,
+        )
+    )
+    matrix_labels = sorted(set(known_true) | set(known_pred))
+    cm = confusion_matrix(known_true, known_pred, labels=matrix_labels)
+    cm_df = pd.DataFrame(cm, index=matrix_labels, columns=matrix_labels)
+
+    return {
+        "label_column": label_col,
+        "present_true_labels": present_true_labels,
+        "unknown_labels": unknown_unique,
+        "num_unknown_label_rows": int(num_unknown_rows),
+        "num_skipped_bad_rows": int(num_skipped_bad_rows),
+        "num_evaluated_rows": int(len(known_true)),
+        "accuracy": acc,
+        "macro_f1": macro_f1,
+        "confusion_matrix": cm_df,
+    }
+
+
 def adapt_dataframe_for_inference(
     df: pd.DataFrame,
     artifacts: dict,
     aliases: dict = None,
     low_match_threshold: float = 0.5,
+    column_mapping: dict = None,
 ) -> tuple:
     """Adapt an arbitrary uploaded DataFrame onto the model's expected schema.
 
-    Purpose:
-        Allow external or partial CSV files to run through the frozen model
-        without crashing on missing, renamed, or extra columns, while returning
-        a transparent 3-category schema report (matched / missing_filled /
-        extra_ignored).
+    Match levels:
+        - ``100%`` matched: ``"Full"`` (all columns matched; not a guarantee
+          that predictions are correct).
+        - ``50%-99%`` matched: ``"Partial, predictions unreliable"``.
+        - ``< 50%`` matched: ``"Blocked"`` — do not run prediction; return the
+          column report and reason.
 
-    Behavior:
-        1. Exact matches (and whitespace-trimmed exact matches) take priority.
-        2. Remaining required columns are matched case-insensitively or via
-           ``DEFAULT_COLUMN_ALIASES`` (merged with optional caller ``aliases``).
-        3. Missing numeric columns are filled with ``0.0`` and missing
-           categorical columns with ``"0"`` (never medians).
-        4. Unparseable numeric values, ``NaN``, ``+inf``, and ``-inf`` are
-           sanitized to ``0.0`` so preprocessing and scaling never raise.
-        5. Extra/new columns not mapped to any required column are ignored and
-           listed in ``schema_report["extra_ignored"]``.
+    Completely empty columns are excluded from ``matched``.
+    Rows where more than half of the matched numeric values are blank, infinite,
+    or non-numeric are skipped. If no valid rows remain, returns status
+    ``"no_valid_rows"`` without raising so the caller still displays the report
+    and bad-value counts.
 
     Args:
         df: The DataFrame parsed from an uploaded CSV.
         artifacts: The bundle from :func:`load_inference_artifacts`.
         aliases: Optional dict mapping lowercase source column names to
             canonical required column names, overriding defaults.
-        low_match_threshold: Threshold below which
-            ``schema_report["low_match_warning"]`` is set to ``True``.
+        low_match_threshold: Threshold below which prediction is blocked
+            (default ``0.5``).
+        column_mapping: Optional user-edited dict ``{source_col: target_col}``.
 
     Returns:
-        tuple: ``(adapted_frame, report)`` where ``adapted_frame`` has all
-            required columns in canonical order and ``report`` includes both
-            standard validation keys and ``schema_report``.
-
-    Raises:
-        InvalidInputError: If ``df`` is ``None`` or has zero rows.
+        tuple: ``(adapted_frame, report)``.
     """
     if df is None or len(df) == 0:
         raise InvalidInputError("The uploaded CSV contains no data rows.")
@@ -448,95 +787,179 @@ def adapt_dataframe_for_inference(
     required_set = set(required_columns)
     numeric_columns = list(artifacts["numeric_columns"])
     numeric_set = set(numeric_columns)
-
-    alias_map = dict(DEFAULT_COLUMN_ALIASES)
-    if aliases:
-        for src, dst in aliases.items():
-            alias_map[str(src).strip().lower()] = str(dst)
-
-    # Index uploaded columns while preserving original names.
     source_cols = list(df.columns)
-    used_source_cols = set()
-    canonical_to_source = {}
-    mapped_aliases = {}
+    empty_columns = [c for c in source_cols if _is_column_empty(df[c])]
+    empty_set = set(empty_columns)
 
-    # Pass 1: exact matches.
-    for col in source_cols:
-        if col in required_set and col not in canonical_to_source:
-            canonical_to_source[col] = col
-            used_source_cols.add(col)
+    if column_mapping is None:
+        suggestion = suggest_column_mappings(df, artifacts, aliases=aliases)
+        active_mapping = dict(suggestion["mappings"])
+        alias_mappings = dict(suggestion["alias_mappings"])
+        risky_mappings = list(suggestion["risky_mappings"])
+        protocol_warnings = list(suggestion["protocol_warnings"])
+    else:
+        # Validate user-edited mapping: never allow duplicate targets or label cols.
+        seen_targets = {}
+        active_mapping = {}
+        alias_mappings = {}
+        for src, dst in column_mapping.items():
+            if not dst:
+                continue
+            if src not in df.columns:
+                continue
+            if str(src).strip().lower() in PROTECTED_LABEL_COLUMNS:
+                raise InvalidInputError(
+                    f"Label column '{src}' cannot be mapped as a model input feature."
+                )
+            if dst not in required_set:
+                raise InvalidInputError(
+                    f"Unknown target column '{dst}' in mapping for '{src}'."
+                )
+            if dst in seen_targets:
+                raise InvalidInputError(
+                    f"Two source columns ('{seen_targets[dst]}' and '{src}') "
+                    f"cannot be mapped to the same target column '{dst}'."
+                )
+            seen_targets[dst] = src
+            if src in empty_set:
+                continue
+            active_mapping[src] = dst
+            if src != dst:
+                alias_mappings[src] = dst
 
-    # Pass 2: trimmed exact matches.
-    for col in source_cols:
-        if col in used_source_cols:
-            continue
-        trimmed = str(col).strip()
-        if trimmed in required_set and trimmed not in canonical_to_source:
-            canonical_to_source[trimmed] = col
-            used_source_cols.add(col)
-            mapped_aliases[col] = trimmed
+        risky_mappings, protocol_warnings = _inspect_mapping_risks(
+            df, active_mapping, alias_mappings
+        )
 
-    # Pass 3: case-insensitive canonical matches.
-    lower_required = {c.lower(): c for c in required_columns}
-    for col in source_cols:
-        if col in used_source_cols:
-            continue
-        norm = str(col).strip().lower()
-        target = lower_required.get(norm)
-        if target and target not in canonical_to_source:
-            canonical_to_source[target] = col
-            used_source_cols.add(col)
-            mapped_aliases[col] = target
-
-    # Pass 4: alias map matches.
-    for col in source_cols:
-        if col in used_source_cols:
-            continue
-        norm = str(col).strip().lower()
-        target = alias_map.get(norm)
-        if target in required_set and target not in canonical_to_source:
-            canonical_to_source[target] = col
-            used_source_cols.add(col)
-            mapped_aliases[col] = target
+    canonical_to_source = {dst: src for src, dst in active_mapping.items()}
+    used_source_cols = set(active_mapping.keys())
+    empty_columns_excluded = [
+        c for c in empty_columns if c in required_set or (
+            column_mapping is not None and c in column_mapping and column_mapping[c]
+        )
+    ]
 
     matched = [c for c in required_columns if c in canonical_to_source]
     missing_filled = [c for c in required_columns if c not in canonical_to_source]
     extra_ignored = [c for c in source_cols if c not in used_source_cols]
-
-    adapted_data = {}
-    num_sanitized_cells = 0
-
-    for col in required_columns:
-        if col in canonical_to_source:
-            series = df[canonical_to_source[col]]
-            if col in numeric_set:
-                coerced = pd.to_numeric(series, errors="coerce")
-                arr = coerced.to_numpy(dtype=float)
-                bad_mask = ~np.isfinite(arr)
-                num_sanitized_cells += int(bad_mask.sum())
-                if bad_mask.any():
-                    arr = np.where(bad_mask, 0.0, arr)
-                adapted_data[col] = arr
-            else:
-                adapted_data[col] = series.fillna("0").astype(str).to_numpy()
-        else:
-            if col in numeric_set:
-                adapted_data[col] = np.zeros(len(df), dtype=float)
-            else:
-                adapted_data[col] = np.full(len(df), "0", dtype=object)
-
-    adapted_frame = pd.DataFrame(adapted_data, columns=required_columns)
-    row_numbers = np.arange(1, len(adapted_frame) + 1)
+    matched_numeric_cols = [c for c in matched if c in numeric_set]
 
     num_expected = len(required_columns)
     num_matched = len(matched)
     match_ratio = (num_matched / num_expected) if num_expected > 0 else 0.0
 
+    if num_expected > 0 and num_matched == num_expected:
+        match_level = "Full"
+        status = "ok"
+        blocked = False
+        blocked_reason = None
+    elif match_ratio >= low_match_threshold:
+        match_level = "Partial, predictions unreliable"
+        status = "ok"
+        blocked = False
+        blocked_reason = None
+    else:
+        match_level = "Blocked"
+        status = "blocked_low_match"
+        blocked = True
+        blocked_reason = (
+            f"Only {num_matched} of {num_expected} ({match_ratio * 100:.0f}%) "
+            f"required columns matched (minimum "
+            f"{low_match_threshold * 100:.0f}% required to predict)."
+        )
+
+    # Coerce matched numeric columns and count bad values per column/row.
+    raw_numeric_arrays = {}
+    bad_values_per_column = {}
+    bad_matrix_cols = []
+    for col in matched_numeric_cols:
+        series = df[canonical_to_source[col]]
+        coerced = pd.to_numeric(series, errors="coerce")
+        arr = coerced.to_numpy(dtype=float)
+        bad_mask = ~np.isfinite(arr)
+        raw_numeric_arrays[col] = arr
+        bad_values_per_column[col] = int(bad_mask.sum())
+        bad_matrix_cols.append(bad_mask)
+
+    row_numbers_all = np.arange(1, len(df) + 1)
+    if bad_matrix_cols:
+        bad_matrix = np.column_stack(bad_matrix_cols)
+        bad_fraction_per_row = bad_matrix.sum(axis=1) / len(bad_matrix_cols)
+        # Skip rows where strictly more than half of matched numeric values are bad.
+        valid_mask = bad_fraction_per_row <= 0.5
+    else:
+        bad_matrix = None
+        valid_mask = np.ones(len(df), dtype=bool)
+
+    invalid_row_numbers = row_numbers_all[~valid_mask].tolist()
+    kept_row_numbers = row_numbers_all[valid_mask]
+
+    if not blocked and not valid_mask.any():
+        status = "no_valid_rows"
+        blocked = True
+        blocked_reason = (
+            f"No valid rows remained: all {len(df)} row(s) had more than half "
+            f"of their matched numeric values blank, infinite, or non-numeric."
+        )
+
+    # Range checks on finite values in valid rows (read-only against scaler bounds).
+    kept_numeric_for_range = {
+        col: arr[valid_mask] for col, arr in raw_numeric_arrays.items()
+    }
+    out_of_range_warnings = _check_scaler_ranges(
+        kept_numeric_for_range, matched_numeric_cols, artifacts
+    )
+
+    num_sanitized_cells = 0
+    num_rows_with_sanitized_values = 0
+    if blocked:
+        adapted_frame = pd.DataFrame(columns=required_columns)
+        kept_row_numbers = np.array([], dtype=int)
+    else:
+        adapted_data = {}
+        row_sanitized_any = np.zeros(int(valid_mask.sum()), dtype=bool)
+        for col in required_columns:
+            if col in canonical_to_source:
+                if col in numeric_set:
+                    arr = raw_numeric_arrays[col][valid_mask]
+                    bad_mask = ~np.isfinite(arr)
+                    num_sanitized_cells += int(bad_mask.sum())
+                    row_sanitized_any |= bad_mask
+                    if bad_mask.any():
+                        arr = np.where(bad_mask, 0.0, arr)
+                    adapted_data[col] = arr
+                else:
+                    series = df[canonical_to_source[col]].iloc[valid_mask]
+                    adapted_data[col] = (
+                        series.fillna("0").astype(str).to_numpy()
+                    )
+            else:
+                if col in numeric_set:
+                    adapted_data[col] = np.zeros(int(valid_mask.sum()), dtype=float)
+                else:
+                    adapted_data[col] = np.full(
+                        int(valid_mask.sum()), "0", dtype=object
+                    )
+        num_rows_with_sanitized_values = int(row_sanitized_any.sum())
+        adapted_frame = pd.DataFrame(adapted_data, columns=required_columns)
+
     schema_report = {
+        "status": status,
+        "blocked": blocked,
+        "blocked_reason": blocked_reason,
+        "match_level": match_level,
         "matched": matched,
-        "mapped_aliases": mapped_aliases,
+        "mapped_aliases": alias_mappings,
+        "active_mapping": active_mapping,
         "missing_filled": missing_filled,
         "extra_ignored": extra_ignored,
+        "empty_columns_excluded": empty_columns_excluded,
+        "risky_mappings": risky_mappings,
+        "protocol_warnings": protocol_warnings,
+        "out_of_range_warnings": out_of_range_warnings,
+        "bad_values_per_column": {
+            k: v for k, v in bad_values_per_column.items() if v > 0
+        },
         "num_expected": num_expected,
         "num_matched": num_matched,
         "num_missing": len(missing_filled),
@@ -544,13 +967,17 @@ def adapt_dataframe_for_inference(
         "match_ratio": float(match_ratio),
         "low_match_warning": bool(match_ratio < low_match_threshold),
         "num_sanitized_cells": int(num_sanitized_cells),
+        "num_rows_with_sanitized_values": int(num_rows_with_sanitized_values),
     }
 
     report = {
-        "row_numbers": row_numbers,
+        "status": status,
+        "blocked": blocked,
+        "blocked_reason": blocked_reason,
+        "row_numbers": kept_row_numbers,
         "num_input_rows": int(len(df)),
         "num_valid_rows": int(len(adapted_frame)),
-        "invalid_row_numbers": [],
+        "invalid_row_numbers": invalid_row_numbers,
         "ignored_columns": extra_ignored,
         "schema_report": schema_report,
     }
@@ -625,47 +1052,14 @@ def predict_dataframe(
     use_adapter: bool = False,
     aliases: dict = None,
     low_match_threshold: float = 0.5,
+    column_mapping: dict = None,
 ) -> tuple:
     """Predict an attack class for every valid row of an uploaded CSV.
 
-    Purpose:
-        The single entry point the dashboard calls. Validates (or adapts when
-        ``use_adapter=True``), preprocesses, predicts, and formats the per-row
-        result table.
-
-    Args:
-        df: The DataFrame parsed from the uploaded CSV.
-        model: The loaded federated global Keras model.
-        artifacts: The bundle from :func:`load_inference_artifacts`.
-        return_features: When ``True``, also return the prepared input tensor.
-            The SHAP explanation must run against *the very array the model
-            scored*, not against a second, separately-recomputed one — if the
-            two ever differed, the explanation would be describing a different
-            input than the prediction it claims to explain. Returning the
-            tensor is what makes that class of bug impossible rather than
-            merely unlikely. Defaults to ``False`` so existing callers keep
-            their two-value unpacking.
-        use_adapter: When ``True``, route the DataFrame through
-            :func:`adapt_dataframe_for_inference` instead of strict
-            :func:`validate_uploaded_dataframe`, so missing, aliased, or extra
-            columns and dirty numeric cells do not abort inference. Defaults to
-            ``False`` to preserve strict validation for existing callers.
-        aliases: Optional column-alias overrides passed to
-            :func:`adapt_dataframe_for_inference`.
-        low_match_threshold: Passed to :func:`adapt_dataframe_for_inference`.
-
-    Returns:
-        tuple: ``(results, report)``, or ``(results, report, X)`` when
-            ``return_features`` is ``True``. ``results`` is a DataFrame with
-            columns ``row`` (1-based line number in the uploaded CSV),
-            ``predicted_class``, ``confidence`` and ``status``
-            (``"Normal"``/``"Attack"``). ``report`` is the validation report,
-            extended with ``num_predicted_rows`` and the model input shape.
-            ``X`` has shape ``(num_predicted_rows, num_features, 1)`` and is
-            row-aligned with ``results``.
-
-    Raises:
-        InvalidInputError: If the upload cannot be mapped onto the model input.
+    When ``use_adapter=False`` (default), strict validation is preserved
+    unchanged. When ``use_adapter=True``, the DataFrame is adapted through
+    :func:`adapt_dataframe_for_inference`; if blocked (low match or no valid
+    rows), ``model.predict`` is not called and the report is still returned.
     """
     if use_adapter:
         valid_frame, report = adapt_dataframe_for_inference(
@@ -673,9 +1067,29 @@ def predict_dataframe(
             artifacts,
             aliases=aliases,
             low_match_threshold=low_match_threshold,
+            column_mapping=column_mapping,
         )
+        if report["blocked"]:
+            empty_results = pd.DataFrame(
+                columns=["row", "predicted_class", "confidence", "status"]
+            )
+            report = dict(report)
+            report["num_predicted_rows"] = 0
+            report["model_input_shape"] = (
+                0,
+                len(artifacts["feature_columns"]),
+                1,
+            )
+            report["evaluation"] = None
+            if return_features:
+                empty_X = np.empty(
+                    (0, len(artifacts["feature_columns"]), 1), dtype=np.float32
+                )
+                return empty_results, report, empty_X
+            return empty_results, report
     else:
         valid_frame, report = validate_uploaded_dataframe(df, artifacts)
+
     X = prepare_uploaded_features(valid_frame, artifacts)
 
     probabilities = model.predict(X, verbose=0)
@@ -704,6 +1118,15 @@ def predict_dataframe(
     report = dict(report)
     report["num_predicted_rows"] = int(len(results))
     report["model_input_shape"] = tuple(int(dim) for dim in X.shape)
+
+    if use_adapter:
+        report["evaluation"] = evaluate_predictions_against_labels(
+            df,
+            results,
+            report["row_numbers"],
+            artifacts,
+            num_skipped_bad_rows=len(report["invalid_row_numbers"]),
+        )
 
     if return_features:
         return results, report, X
