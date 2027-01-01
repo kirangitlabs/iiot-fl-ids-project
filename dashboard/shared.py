@@ -315,20 +315,21 @@ def _load_class_distribution(
 def _load_dataset_preview(
     processed_path: str,
     signature: int,
-    num_rows: int = 20,
+    num_rows: int = 50,
+    stratified: bool = True,
 ) -> tuple:
     """Load a bounded preview of the processed dataset plus its shape.
 
-    Purpose:
-        The preview shows a handful of rows; the frame itself comes from the
-        process-wide :func:`_load_processed_frame`, so displaying the shape
-        does not cost an extra full read.
+    When ``stratified=True`` and a ``label`` column exists, rows are sampled
+    deterministically across every class and interleaved round-robin so the
+    preview shows multiple attack types instead of only leading ``Normal`` rows.
 
     Args:
         processed_path: Path to the processed dataset file.
         signature: Modification time from :func:`_processed_frame_signature`,
             so a rewritten dataset invalidates this cache too.
-        num_rows: Number of leading rows to display.
+        num_rows: Total number of preview rows to return (default: 50).
+        stratified: If True, sample across all classes in ``label``.
 
     Returns:
         tuple: ``(preview_dataframe, num_total_rows, num_total_columns)``.
@@ -337,8 +338,36 @@ def _load_dataset_preview(
         FileNotFoundError: If the processed dataset does not exist.
     """
     df = _load_processed_frame(processed_path, signature)
-    preview = df.head(num_rows).copy()
     num_total_rows, num_total_columns = df.shape
+
+    if stratified and "label" in df.columns and num_rows > 0 and num_total_rows > 0:
+        grouped = df.groupby("label", sort=True, observed=True)
+        n_classes = len(grouped)
+        base_per_class = max(1, num_rows // max(1, n_classes))
+        # Take up to (base_per_class + 1) deterministic rows per class, then
+        # interleave round-robin so consecutive rows show different labels.
+        per_class_frames = []
+        for _, grp in grouped:
+            take = min(len(grp), base_per_class + 1)
+            per_class_frames.append(grp.sample(n=take, random_state=42))
+
+        selected_indices = []
+        round_idx = 0
+        while len(selected_indices) < min(num_rows, num_total_rows):
+            added_any = False
+            for grp_frame in per_class_frames:
+                if round_idx < len(grp_frame):
+                    selected_indices.append(grp_frame.index[round_idx])
+                    added_any = True
+                    if len(selected_indices) >= min(num_rows, num_total_rows):
+                        break
+            if not added_any:
+                break
+            round_idx += 1
+
+        preview = df.loc[selected_indices].copy()
+    else:
+        preview = df.head(num_rows).copy()
 
     return preview, int(num_total_rows), int(num_total_columns)
 
