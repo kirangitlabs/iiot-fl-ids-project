@@ -115,10 +115,7 @@ def render_explorer_tab(config: dict) -> None:
             artifacts_dir
         )
         preview, num_total_rows, num_total_columns = _load_dataset_preview(
-            processed_path,
-            _processed_frame_signature(processed_path),
-            num_rows=50,
-            stratified=True,
+            processed_path, _processed_frame_signature(processed_path)
         )
 
         render_step_indicator(
@@ -135,24 +132,11 @@ def render_explorer_tab(config: dict) -> None:
         shape_row[3].metric("Classes", len(class_mapping))
 
         st.subheader("Dataset preview")
-        n_preview_classes = (
-            int(preview["label"].nunique()) if "label" in preview.columns else 0
-        )
         st.caption(
-            f"Showing {len(preview)} stratified sample rows across "
-            f"{n_preview_classes} classes (processed dataset shape: "
-            f"{num_total_rows:,} x {num_total_columns}). "
-            "Sampled across all classes because the leading rows in the file "
-            "are mostly Normal."
+            f"Showing preview rows from processed dataset of shape "
+            f"({num_total_rows:,}, {num_total_columns})."
         )
-        if "label" in preview.columns:
-            display_cols = ["label"] + [
-                c for c in preview.columns if c != "label"
-            ]
-            preview_display = preview[display_cols]
-        else:
-            preview_display = preview
-        st.dataframe(preview_display, use_container_width=True)
+        st.dataframe(preview, use_container_width=True)
 
         with st.expander(f"Feature list ({len(feature_columns)} features)"):
             st.dataframe(
