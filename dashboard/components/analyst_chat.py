@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Any
 
 import streamlit as st
@@ -13,6 +15,7 @@ from src.assistant.analyst import (
 )
 
 _HISTORY_KEY = "analyst_chat_history"
+_CONTEXT_SIG_KEY = "analyst_chat_context_sig"
 _MAX_HISTORY_MESSAGES = 20
 _SUGGESTED_QUESTIONS = (
     "Summarize the main risks",
@@ -67,9 +70,15 @@ def render_analyst_chat(
     with st.expander("View sanitized payload sent to Gemini", expanded=False):
         st.json(sanitized_context)
 
-    if _HISTORY_KEY not in st.session_state or not isinstance(
-        st.session_state[_HISTORY_KEY], list
+    context_sig = hashlib.sha256(
+        json.dumps(sanitized_context, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+    if (
+        st.session_state.get(_CONTEXT_SIG_KEY) != context_sig
+        or _HISTORY_KEY not in st.session_state
+        or not isinstance(st.session_state[_HISTORY_KEY], list)
     ):
+        st.session_state[_CONTEXT_SIG_KEY] = context_sig
         st.session_state[_HISTORY_KEY] = []
 
     history: list[dict[str, str]] = st.session_state[_HISTORY_KEY]
@@ -82,7 +91,7 @@ def render_analyst_chat(
             "Clear chat", key="analyst_chat_clear", use_container_width=True
         ):
             st.session_state[_HISTORY_KEY] = []
-            history = []
+            st.rerun()
 
     selected_prompt: str | None = None
     prompt_cols = st.columns(len(_SUGGESTED_QUESTIONS))
