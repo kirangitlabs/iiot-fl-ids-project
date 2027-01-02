@@ -135,7 +135,7 @@ def render_overview_tab(config: dict) -> None:
     except FileNotFoundError:
         st.error(
             "Preprocessing artifacts not found. "
-            "Run experiments/run_preprocessing.py first."
+            "Run experiments/build_leakfix_artifacts.py first."
         )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Overview tab could not render: {exc}")

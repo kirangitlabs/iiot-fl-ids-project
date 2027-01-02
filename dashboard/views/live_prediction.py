@@ -140,7 +140,7 @@ def _render_live_prediction_explanation(
     Purpose:
         Explain a single prediction from the uploaded file using SHAP. The
         explainer is built from the persisted
-        ``outputs/artifacts/shap_background.npy`` via the same cached
+        ``outputs/artifacts_v2/shap_background.npy`` via the same cached
         ``_build_explainer`` helper Tab 4 uses, so the background distribution
         is never re-sampled and the two tabs explain against an identical
         reference (SDS §14.10 / §18 / §22).
@@ -840,7 +840,7 @@ def render_live_prediction_tab(config: dict) -> None:
         status are displayed and offered as a CSV download.
 
         Nothing here trains, fits, or writes to ``outputs/``: the encoders come
-        from ``outputs/artifacts/`` and the weights from the persisted
+        from ``outputs/artifacts_v2/`` and the weights from the persisted
         federated global model, exactly as the other tabs' do.
 
         The tab also explains one selected prediction with SHAP, using the
@@ -1051,7 +1051,7 @@ def render_live_prediction_tab(config: dict) -> None:
         else:
             st.error(
                 "Preprocessing artifacts not found. "
-                "Run experiments/run_preprocessing.py first."
+                "Run experiments/build_leakfix_artifacts.py first."
             )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Live Prediction tab could not render: {exc}")

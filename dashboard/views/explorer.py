@@ -152,7 +152,7 @@ def render_explorer_tab(config: dict) -> None:
             # scaled with this artifact, so transforming again would corrupt
             # the sample before it reaches the model.
             st.warning(
-                "scaler.pkl not found in outputs/artifacts/. The processed "
+                f"scaler.pkl not found in {artifacts_dir}. The processed "
                 "dataset is already scaled, so predictions below are "
                 "unaffected."
             )
@@ -255,8 +255,8 @@ def render_explorer_tab(config: dict) -> None:
     except FileNotFoundError:
         st.error(
             "Trained model or test data not found. "
-            "Run experiments/run_federated.py and "
-            "experiments/run_preprocessing.py first."
+            "Run experiments/run_federated_20r_sqrt_v2.py and "
+            "experiments/build_leakfix_artifacts.py first."
         )
     except Exception as exc:  # pragma: no cover - defensive UI guard
         st.error(f"Dataset & Model Explorer tab could not render: {exc}")

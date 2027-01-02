@@ -79,7 +79,7 @@ def _load_background(background_path: str) -> np.ndarray:
     """Load the persisted SHAP background array, cached across reruns.
 
     Args:
-        background_path: Path to ``outputs/artifacts/shap_background.npy``.
+        background_path: Path to ``outputs/artifacts_v2/shap_background.npy``.
 
     Returns:
         numpy.ndarray: The background array, shape
@@ -101,7 +101,7 @@ def _build_explainer(model_path: str, background_path: str):
 
     Args:
         model_path: Path to the federated global model.
-        background_path: Path to ``outputs/artifacts/shap_background.npy``.
+        background_path: Path to ``outputs/artifacts_v2/shap_background.npy``.
 
     Returns:
         shap.GradientExplainer: Explainer over the persisted background.
@@ -117,7 +117,7 @@ def _build_explainer(model_path: str, background_path: str):
 
 
 def _read_pickle_artifact(artifacts_dir: str, filename: str):
-    """Read one pickled artifact from ``outputs/artifacts/``.
+    """Read one pickled artifact from ``outputs/artifacts_v2/``.
 
     Args:
         artifacts_dir: ``config["paths"]["artifacts_dir"]``.
@@ -137,7 +137,7 @@ def _read_pickle_artifact(artifacts_dir: str, filename: str):
 
 
 def _read_json_artifact(artifacts_dir: str, filename: str) -> dict:
-    """Read one JSON artifact from ``outputs/artifacts/``.
+    """Read one JSON artifact from ``outputs/artifacts_v2/``.
 
     Args:
         artifacts_dir: ``config["paths"]["artifacts_dir"]``.
@@ -224,7 +224,7 @@ def _processed_frame_signature(processed_path: str) -> int:
     """Return a cache-invalidation key for a processed dataset file.
 
     Purpose:
-        The frame cache must notice when ``run_preprocessing.py`` rewrites the
+        The frame cache must notice when ``build_leakfix_artifacts.py`` rewrites the
         file. The path alone does not change, so the file's modification time
         in nanoseconds is used as the key component alongside it.
 
@@ -246,7 +246,7 @@ def _load_processed_frame(processed_path: str, signature: int) -> pd.DataFrame:
     """Read the processed dataset once and share it process-wide.
 
     Purpose:
-        The processed frame is ~1.9M rows x 89 columns (~810 MB). Every
+        The processed frame is ~1.9M rows x 67 columns (66 features + label). Every
         consumer here — the dataset preview and the single-row selection used
         by the Explorer and Explainability tabs — reads from this one cached
         frame, so changing the selected row position no longer re-reads and
@@ -274,11 +274,11 @@ def _load_processed_frame(processed_path: str, signature: int) -> pd.DataFrame:
     if not os.path.exists(processed_path):
         raise FileNotFoundError(
             f"Processed dataset not found at: '{processed_path}'. "
-            f"Run experiments/run_preprocessing.py first."
+            f"Run experiments/build_leakfix_artifacts.py first."
         )
 
     # read_processed owns format dispatch (Parquet or CSV) for the whole
-    # project — the dashboard never opens data/processed/ directly.
+    # project — the dashboard never opens data/processed_v2/ directly.
     return read_processed(processed_path)
 
 
