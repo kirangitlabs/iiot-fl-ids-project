@@ -27,16 +27,12 @@ single prediction from the persisted file is explaining against the same
 reference distribution as the global plots.
 """
 
+from __future__ import annotations
+
 import logging
 import os
 
-import matplotlib
-matplotlib.use("Agg")  # non-interactive backend — safe for scripts and tests
-
-import matplotlib.pyplot as plt
 import numpy as np
-import shap
-import tensorflow
 
 
 # Module-level fallback only. The real logger is always injected by
@@ -142,6 +138,12 @@ def generate_shap_explanations(
         )
 
         # ---- Compute SHAP values -----------------------------------------
+        import matplotlib
+
+        matplotlib.use("Agg")  # non-interactive backend — safe for scripts and tests
+        import matplotlib.pyplot as plt
+        import shap
+
         explainer = shap.GradientExplainer(model, background)
         shap_values = explainer.shap_values(test_samples)
 
