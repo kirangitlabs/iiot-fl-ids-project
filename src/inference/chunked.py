@@ -45,12 +45,10 @@ from src.inference.predict import (
     get_expected_input_columns,
     load_attack_guidance,
     prepare_uploaded_features,
-    suggest_column_mappings,
 )
 
 DEFAULT_CHUNK_SIZE = 50_000
 DEFAULT_SHAP_SAMPLE_LIMIT = 500
-MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 
 CsvSource = Union[str, os.PathLike, object]
 

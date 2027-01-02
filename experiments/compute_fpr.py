@@ -19,18 +19,15 @@ import sys
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import accuracy_score, confusion_matrix
-from tensorflow.keras.models import load_model
+from sklearn.metrics import confusion_matrix
 
 # Ensure project root is on sys.path
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_ROOT)
 
-from src.preprocessing.encode_normalize import prepare_model_ready_data
 from src.utils.config_loader import load_config
 from src.utils.dataio import read_processed
 from src.utils.model_io import load_saved_model
-from src.utils.splits import resolve_feature_columns
 
 
 def _load_pickle(artifacts_dir: str, filename: str):
