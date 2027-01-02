@@ -1,27 +1,27 @@
 """Streamlit dashboard for the IIoT Federated IDS project.
 
-Implements SDS Section 18's four-tab specification, plus a fifth,
-user-facing tab: **Live Prediction**, which runs an uploaded network-traffic
+Provides five sections in the sidebar: **Project Overview**, **Dataset & Model
+Explorer**, **FL vs. Centralized**, **Live Prediction**, and
+**Explainability**. The Live Prediction section runs an uploaded network-traffic
 CSV through the persisted preprocessing artifacts and the persisted federated
-global model. That tab is read-only in exactly the same sense as the other
-four — it loads fitted encoders, it never fits them, and it never trains.
+global model. Every section is strictly read-only — it loads fitted encoders
+and saved checkpoints, never fits them, and never trains.
 
 **Read-only enforcement (SDS Section 18, absolute rule).** This module never
 calls ``train_centralized_model``, ``run_federated_simulation``,
 ``partition_iid``, ``run_preprocessing_pipeline`` or
 ``generate_shap_explanations``. It reads exclusively from ``outputs/`` and
-``data/processed/``, and calls only the two read-only utilities Section 11
-permits: ``prepare_model_ready_data`` and ``explain_single_prediction``.
+``data/processed_v2/`` (configured via ``dashboard.shared._load_config``), and
+calls only read-only inference and explanation utilities.
 
-**Per-tab isolation.** Every tab loads its own artifacts inside its own
+**Per-tab isolation.** Every section loads its own artifacts inside its own
 ``try``/``except`` and reports a missing artifact with ``st.error``. Deleting
-one artifact degrades exactly one tab; the other four still render
-(SDS Section 21 Milestone 10 tests precisely this).
+one artifact degrades only that section; the others still render.
 
-**Background sampling is never performed here.** Tab 4's
+**Background sampling is never performed here.** Explainability's
 ``shap.GradientExplainer`` is always constructed from the persisted
-``outputs/artifacts/shap_background.npy`` written by
-``experiments/run_explainability.py`` (SDS Sections 14.10, 18 and 22).
+``outputs/artifacts_v2/shap_background.npy`` written by the offline
+explainability script.
 
 Usage:
     streamlit run dashboard/app.py
@@ -87,17 +87,8 @@ def main() -> None:
 
     apply_dashboard_styles()
 
-    # Load configuration AFTER set_page_config()
-    config = dict(_load_config())
-    # Point dashboard strictly to the leak-fixed 66-feature v2 outputs.
-    config["paths"] = {
-        **config["paths"],
-        "processed_data_dir": os.path.join("data", "processed_v2"),
-        "processed_data_file": "edge_iiotset_processed_66f.parquet",
-        "artifacts_dir": os.path.join("outputs", "artifacts_v2"),
-        "results_dir": os.path.join("outputs", "results_v2"),
-        "shap_plots_dir": os.path.join("outputs", "results_v2", "shap_plots"),
-    }
+    # Load configuration AFTER set_page_config() (v2 paths are set in shared._load_config)
+    config = _load_config()
 
     st.title(config["dashboard"]["title"])
     render_app_subtitle(

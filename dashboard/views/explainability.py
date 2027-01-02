@@ -1,4 +1,4 @@
-"""Tab 4: SHAP explanation for the selected sample."""
+"""Explainability view (sidebar section 5): SHAP explanation for the selected sample."""
 
 import os
 
@@ -29,7 +29,7 @@ from src.utils.model_io import CheckpointLoadError
 
 
 def render_explainability_tab(config: dict) -> None:
-    """Render Tab 4: SHAP explanation for the selected sample.
+    """Render the Explainability view (sidebar section 5): SHAP explanation for the selected sample.
 
     Args:
         config: The project configuration.

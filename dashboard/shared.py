@@ -55,6 +55,7 @@ def _load_config() -> dict:
     cfg["paths"]["processed_data_file"] = "edge_iiotset_processed_66f.parquet"
     cfg["paths"]["artifacts_dir"] = os.path.join("outputs", "artifacts_v2")
     cfg["paths"]["results_dir"] = os.path.join("outputs", "results_v2")
+    cfg["paths"]["shap_plots_dir"] = os.path.join("outputs", "results_v2", "shap_plots")
     return cfg
 
 

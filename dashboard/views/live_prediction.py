@@ -1,4 +1,4 @@
-"""Tab 5: Batch prediction on a user-uploaded traffic CSV."""
+"""Live Prediction view (sidebar section 4): batch prediction on a user-uploaded traffic CSV."""
 
 import hashlib
 import html
