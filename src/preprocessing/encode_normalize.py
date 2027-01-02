@@ -24,8 +24,6 @@ from sklearn.preprocessing import (
     OrdinalEncoder,
 )
 
-from tensorflow.keras.utils import to_categorical
-
 from src.preprocessing.load_dataset import (
     create_labels,
     drop_identifier_columns,
@@ -469,6 +467,8 @@ def prepare_model_ready_data(
     Raises:
         ValueError: If any label in the subset is unseen by ``label_encoder``.
     """
+    from tensorflow.keras.utils import to_categorical
+
     # The reshape itself lives in prepare_model_features, so the labelled and
     # unlabelled paths cannot drift apart.
     X = prepare_model_features(df, indices, feature_columns)
