@@ -1,4 +1,4 @@
-# Leakfix Orchestrator Status (`branch: leakfix`)
+# Project Status (`branch: refactor`, based on `upgrade`)
 
 Dataset: `data/processed_v2/edge_iiotset_processed_66f.parquet` (`1,945,449` rows × `66` features)
 Artifacts: `outputs/artifacts_v2/` (0 single-column separators with symmetric ROC-AUC ≥ 0.95)
@@ -36,6 +36,5 @@ Artifacts: `outputs/artifacts_v2/` (0 single-column separators with symmetric RO
 - None. Waiting for user approval before starting anything else or merging.
 
 ## Next
-1. With user approval: run remaining v2 baselines (CNN-1D, GRU-only) and/or centralized CNN-GRU with `compute_capped_sqrt_class_weights`.
-2. Run before/after verification for CI checks in `/tmp/iiot-ci-checks` (branch `ci-checks`).
-3. Build 6-model comparison + graphs, update dashboard/SHAP/demo CSV, retake screenshots, update docs, run pytest & fresh-clone check, ask for merge approval.
+- Done in this branch (`refactor`): Phase 1 (centralized v2 paths + docstrings), Phase 2 (split `render_live_prediction_tab`), lazy TensorFlow/SHAP/matplotlib imports, and GitHub Actions CI (`.github/workflows/ci.yml`).
+- Pending (requires approval): remaining refactor phases, full v2 FedProx training (if wanted), and updating historical v1 notes under `docs/`.

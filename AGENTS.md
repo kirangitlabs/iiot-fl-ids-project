@@ -8,16 +8,16 @@ Python 3.10, TensorFlow 2.15.1, Flower 1.8.0 (`FedProx` via `flwr.server.strateg
 ```bash
 uv venv --python 3.10 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
-.venv/bin/pytest tests/ -q          # baseline: 244 passed, 7 skipped (raw dataset absent)
+.venv/bin/pytest tests/ -q          # baseline: 320 passed, 7 skipped (raw dataset absent)
 .venv/bin/streamlit run dashboard/app.py
 ```
 
 ## Current Status
-- Default branch on GitHub: `final` (shipped models & full 7-model comparison).
-- Active improvement branch: `improve` (demo reliability, cache bounds, doc & leakage reporting).
-- Saved federated model used by dashboard/Live Prediction: **FedAvg, 2 clients × 5 rounds × 1 epoch** (`accuracy=0.8861`, `macro F1=0.5261`).
-- Additional saved results on `outputs/results/`: Centralized CNN-GRU (`0.9564` / `0.8075`), Random Forest (`0.9887` / `0.9567`), Logistic Regression (`0.9333` / `0.6879`, did not converge at `max_iter=1000`), GRU-only (`0.7444` / `0.0776`, collapsed), CNN-1D (`0.3906` / `0.2370`, underfit), plus RF HTTP-payload leakage check (`0.9822` / `0.9362` without 18 `http.referer_*`/`http.request.version_*` columns). FedAvg 4c×10r (`0.8834` / `0.5172`) results are kept in `outputs/results/federated_4c_10r/` but not shown in the dashboard or comparison graphs.
-- FedProx code exists (`src/federated/`) with no full training results saved.
+- Default branch on GitHub: `final`. Active branches: `upgrade` (latest working branch) and `refactor` (cleanup/perf branch from `upgrade`).
+- Processed v2 dataset: `data/processed_v2/edge_iiotset_processed_66f.parquet` (`1,945,449` rows × `66` features; `1,556,359` train / `389,090` test).
+- Saved federated model used by default in dashboard/Live Prediction: **FedAvg, 4 IID clients × 20 rounds × 1 local epoch** (`sqrt_balanced_cap_10.0`, best Round 19, `accuracy=0.9108`, `macro F1=0.6343`, `FAR=0.025664`, `TPR=0.955590`, `FNR=0.044410`).
+- Additional saved v2 results under `outputs/results_v2/` (all evaluated on the same `389,090` test rows): Random Forest v2 (`0.9805` / `0.9311`), Logistic Regression v2 (`0.8495` / `0.4795`), CNN-1D v2 (`0.6371` / `0.3350`), GRU-only v2 (`0.9156` / `0.6380`), Centralized CNN-GRU v2 (`0.9321` / `0.7433`, selectable alternative in Live Prediction).
+- FedProx code exists (`src/federated/`) with no full v2 training results saved.
 
 ## Safety Rules
 - Never push to or merge into `final` without explicit approval.

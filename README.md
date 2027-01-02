@@ -82,8 +82,8 @@ All metrics are read directly from saved files under `outputs/results_v2/` (same
 ## Dashboard (Streamlit v2)
 
 The dashboard (`dashboard/app.py`) uses **only v2 artifacts and results**:
-- Default **Live Prediction** model: **Centralized CNN-GRU v2** (`outputs/results_v2/centralized_sqrt/centralized_cnn_gru_sqrt_best_v2.h5`).
-- Selectable alternative: **Federated CNN-GRU v2 (FedAvg 4c×20r)** (`outputs/results_v2/federated_20r_sqrt/federated_cnn_gru_sqrt_best_v2.h5`).
+- Default **Live Prediction** model: **Federated CNN-GRU v2 (FedAvg 4c×20r)** (`outputs/results_v2/federated_20r_sqrt/federated_cnn_gru_sqrt_best_v2.h5`).
+- Selectable alternative: **Centralized CNN-GRU v2** (`outputs/results_v2/centralized_sqrt/centralized_cnn_gru_sqrt_best_v2.h5`).
 - Sample CSV matching the 46 required v2 raw upload columns: `data/demo_mixed_classes_v2.csv`.
 
 ### Dashboard Screenshots
